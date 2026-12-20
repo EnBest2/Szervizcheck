@@ -1,0 +1,1868 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#171b22" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Szervizcheck" />
+  <title>Szervizcheck – Autós Szerviznyilvántartó</title>
+  <link rel="icon" type="image/png" href="./A0756501-FFE0-4A5C-B9F4-1A6CCD304E77.png" />
+  <link rel="apple-touch-icon" href="./A0756501-FFE0-4A5C-B9F4-1A6CCD304E77.png" />
+  <link rel="manifest" href="./manifest.json" />
+  <style>
+    :root {
+      --bg: #0f1115;
+      --sidebar: #13171f;
+      --surface: #171b22;
+      --card: #1d222b;
+      --input-bg: #0d1016;
+      --border: #2a3140;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --dim: #64748b;
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.14);
+      --green: #10b981;
+      --green-soft: rgba(16, 185, 129, 0.14);
+      --red: #ef4444;
+      --red-soft: rgba(239, 68, 68, 0.14);
+      --alfa: #e11d48;
+      --alfa-soft: rgba(225, 29, 72, 0.16);
+      --radius: 16px;
+      --radius-sm: 10px;
+      --mono: ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, Menlo, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0; padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.45;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    button, input, select, textarea { font-family: inherit; color: inherit; }
+
+    /* LAYOUT SHELL: mobil (alsó menü) + asztali (>=900px oldalsáv) */
+    .shell { display: flex; min-height: 100vh; width: 100%; }
+
+    .sidebar {
+      display: none;
+      width: 220px;
+      flex-shrink: 0;
+      background: var(--sidebar);
+      border-right: 1px solid var(--border);
+      padding: 16px 14px;
+      flex-direction: column;
+      gap: 6px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+    }
+
+    .sidebar-brand {
+      display: flex; align-items: center; gap: 10px;
+      padding: 2px 4px 12px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 6px;
+    }
+    .sidebar-brand img { width: 36px; height: 36px; border-radius: 9px; object-fit: cover; }
+    .sidebar-brand-title { font-size: 13px; font-weight: 900; letter-spacing: 1.4px; color: var(--amber); }
+    .sidebar-brand-sub { font-size: 10.5px; color: var(--dim); }
+
+    .side-btn {
+      display: flex; align-items: center; gap: 11px;
+      width: 100%; height: 44px; padding: 0 12px;
+      background: transparent; border: none; border-radius: 11px;
+      color: var(--muted); font-size: 13px; font-weight: 600;
+      cursor: pointer; text-align: left; position: relative;
+      transition: background 0.15s, color 0.15s;
+    }
+    .side-btn:hover { background: rgba(255,255,255,0.045); color: var(--text); }
+    .side-btn.active { background: var(--amber-soft); color: var(--amber); font-weight: 700; }
+    .side-btn.active::before {
+      content: ""; position: absolute; left: 0; top: 9px; bottom: 9px;
+      width: 3.5px; border-radius: 2px; background: var(--amber);
+    }
+    .side-btn svg { width: 18px; height: 18px; flex-shrink: 0; }
+
+    .sidebar-footer {
+      margin-top: auto; padding-top: 10px;
+      border-top: 1px solid var(--border);
+      text-align: center; font-family: var(--mono);
+      font-size: 10.5px; color: var(--dim);
+    }
+
+    .content-col {
+      flex: 1; min-width: 0;
+      display: flex; flex-direction: column;
+      padding-bottom: 84px;
+    }
+
+    /* FEJLÉC */
+    .header {
+      position: sticky; top: 0; z-index: 25;
+      background: rgba(23, 27, 34, 0.96);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 14px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .brand-mobile {
+      text-align: center; font-size: 11.5px; font-weight: 900;
+      letter-spacing: 0.16em; color: var(--amber); text-transform: uppercase;
+    }
+    .header-row { display: flex; align-items: center; gap: 10px; position: relative; }
+
+    .emblem-btn {
+      width: 42px; height: 42px; border-radius: 50%;
+      background: var(--input-bg); border: 1.5px solid var(--border);
+      padding: 2px; cursor: pointer; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      overflow: hidden; transition: border-color 0.15s;
+    }
+    .emblem-btn:hover { border-color: var(--amber); }
+    .emblem-btn img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+
+    .veh-switcher {
+      flex: 1; min-width: 0; max-width: 460px;
+      display: flex; align-items: center; gap: 8px;
+      background: var(--input-bg); border: 1px solid var(--border);
+      border-radius: 12px; padding: 6px 8px 6px 12px;
+      cursor: pointer; transition: border-color 0.15s, background 0.15s;
+    }
+    .veh-switcher:hover { border-color: var(--amber); background: #121620; }
+    .veh-switcher-info { flex: 1; min-width: 0; }
+    .veh-switcher-name {
+      font-size: 14px; font-weight: 700; color: var(--text);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .veh-switcher-meta {
+      font-family: var(--mono); font-size: 10.5px; color: var(--muted);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .veh-arrow {
+      width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0;
+      background: var(--surface); border: 1px solid var(--border);
+      color: var(--amber); display: flex; align-items: center; justify-content: center;
+    }
+    .veh-switcher:hover .veh-arrow { background: var(--amber-soft); border-color: var(--amber); }
+
+    .header-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-shrink: 0; }
+
+    .sync-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 10px; padding: 7px 10px;
+      font-size: 11.5px; font-weight: 700; color: var(--muted);
+      cursor: pointer; white-space: nowrap;
+    }
+    .sync-pill:hover { border-color: var(--amber); color: var(--text); }
+    .sync-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); flex-shrink: 0; }
+    .sync-dot.ok { background: var(--green); box-shadow: 0 0 8px rgba(16,185,129,0.65); }
+    .sync-dot.busy { background: var(--amber); }
+    .sync-dot.err { background: var(--red); }
+    .sync-label-txt { display: none; }
+
+    /* LENYÍLÓ JÁRMŰLISTA (VÁLTÁS + SZERKESZTÉS + TÖRLÉS) */
+    .veh-dropdown-bg {
+      display: none; position: fixed; inset: 0; z-index: 45;
+      background: rgba(0,0,0,0.38);
+    }
+    .veh-dropdown-bg.open { display: block; }
+    .veh-dropdown {
+      position: fixed; z-index: 46;
+      background: var(--surface); border: 1.5px solid #3a4356;
+      border-radius: 14px; padding: 10px;
+      width: min(420px, calc(100vw - 24px));
+      box-shadow: 0 18px 40px rgba(0,0,0,0.6);
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .drop-list { max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+    .drop-row {
+      display: flex; align-items: center; gap: 8px;
+      background: var(--input-bg); border: 1px solid var(--border);
+      border-radius: 10px; padding: 8px; cursor: pointer;
+    }
+    .drop-row:hover { border-color: var(--dim); background: #131720; }
+    .drop-row.active { background: rgba(245,158,11,0.12); border-color: rgba(245,158,11,0.65); }
+    .drop-emb { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; flex-shrink: 0; border: 1px solid var(--border); }
+    .drop-info { flex: 1; min-width: 0; }
+    .drop-name { font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .drop-meta { font-family: var(--mono); font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .icon-act {
+      width: 28px; height: 28px; border-radius: 7px; border: 1px solid transparent;
+      display: inline-flex; align-items: center; justify-content: center;
+      cursor: pointer; flex-shrink: 0;
+    }
+    .icon-act.edit { background: rgba(245,158,11,0.12); border-color: rgba(245,158,11,0.35); color: #fcd34d; }
+    .icon-act.edit:hover { background: rgba(245,158,11,0.26); }
+    .icon-act.del { background: rgba(239,68,68,0.14); border-color: rgba(239,68,68,0.45); color: #fca5a5; }
+    .icon-act.del:hover { background: rgba(239,68,68,0.32); }
+
+    /* FŐ TARTALOM ÉS RÁCSOK */
+    .main { padding: 14px; flex: 1; width: 100%; }
+    .view { display: none; flex-direction: column; gap: 14px; }
+    .view.active { display: flex; }
+
+    .page-title { margin: 0; font-size: 19px; font-weight: 800; }
+    .sub-text { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    .alert-banner {
+      display: none; background: var(--amber-soft);
+      border: 1px solid rgba(245,158,11,0.55); color: #fde68a;
+      border-radius: 12px; padding: 11px 14px;
+      font-size: 12.5px; font-weight: 700;
+    }
+    .alert-banner.danger { background: var(--red-soft); border-color: rgba(239,68,68,0.6); color: #fecaca; }
+    .alert-banner.show { display: block; }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 15px;
+    }
+    .card-title {
+      font-size: 11px; font-weight: 800; letter-spacing: 0.05em;
+      text-transform: uppercase; color: var(--muted); margin: 0;
+    }
+    .big-num { font-family: var(--mono); font-size: 22px; font-weight: 800; margin-top: 3px; }
+    .mono { font-family: var(--mono); }
+    .row { display: flex; align-items: center; gap: 8px; }
+    .row-between { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+
+    .dash-grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
+    .split-layout { display: flex; flex-direction: column; gap: 14px; }
+    .cards-grid-2 { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    .cards-grid-3 { display: grid; grid-template-columns: 1fr; gap: 10px; }
+
+    .badge {
+      display: inline-flex; align-items: center; padding: 3px 9px;
+      border-radius: 999px; font-size: 10.5px; font-weight: 700;
+      border: 1px solid var(--border); white-space: nowrap;
+    }
+    .b-green { background: var(--green-soft); border-color: rgba(16,185,129,0.5); color: #6ee7b7; }
+    .b-amber { background: var(--amber-soft); border-color: rgba(245,158,11,0.5); color: #fcd34d; }
+    .b-red   { background: var(--red-soft);   border-color: rgba(239,68,68,0.5);  color: #fca5a5; }
+    .b-alfa  { background: var(--alfa-soft);  border-color: rgba(225,29,72,0.5);  color: #fda4af; }
+    .b-muted { background: rgba(148,163,184,0.12); color: #cbd5e1; }
+
+    .bar-track { width: 100%; height: 8px; background: var(--input-bg); border-radius: 99px; overflow: hidden; margin-top: 10px; }
+    .bar-fill { height: 100%; border-radius: 99px; transition: width 0.25s ease; }
+
+    .input, .select {
+      width: 100%; background: var(--input-bg); border: 1px solid var(--border);
+      border-radius: var(--radius-sm); padding: 9px 11px;
+      font-size: 13px; color: var(--text); outline: none;
+    }
+    .input:focus, .select:focus { border-color: var(--amber); }
+    label.lbl { display: block; font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+
+    .btn {
+      border: 1px solid var(--border); background: var(--card); color: var(--text);
+      font-size: 12.5px; font-weight: 700; padding: 9px 13px; border-radius: var(--radius-sm);
+      cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .btn:hover { filter: brightness(1.08); }
+    .btn:active { transform: scale(0.98); }
+    .btn-block { width: 100%; }
+    .btn-sm { padding: 6px 10px; font-size: 11.5px; }
+    .btn-amber { background: var(--amber); border-color: var(--amber); color: #111318; }
+    .btn-green { background: var(--green); border-color: var(--green); color: #052e1e; }
+    .btn-alfa  { background: var(--alfa);  border-color: var(--alfa);  color: #fff; }
+    .btn-red   { background: var(--red-soft); border-color: rgba(239,68,68,0.5); color: #fca5a5; }
+
+    .chk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .chk-pill {
+      display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+      background: var(--input-bg); border: 1px solid var(--border);
+      border-radius: var(--radius-sm); font-size: 12px; cursor: pointer;
+    }
+    .chk-pill input { accent-color: var(--green); margin: 0; width: 15px; height: 15px; }
+
+    .list-item {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 13px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .list-item.active-car {
+      border-color: var(--amber);
+      background: linear-gradient(135deg, #211c14, #171b22);
+    }
+
+    .empty {
+      text-align: center; padding: 24px 16px; color: var(--muted);
+      border: 1px dashed var(--border); border-radius: 14px; font-size: 13px;
+    }
+
+    .link-btn { background: none; border: none; font-size: 11.5px; font-weight: 700; cursor: pointer; padding: 2px 6px; }
+    .link-del { color: #fca5a5; }
+    .link-edit { color: #fcd34d; }
+
+    /* ALSÓ MOBIL NAVIGÁCIÓ (7 FÜL) */
+    .bottom-nav {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 30;
+      background: rgba(23, 27, 34, 0.98); border-top: 1px solid var(--border);
+      display: grid; grid-template-columns: repeat(7, 1fr);
+      padding: 6px 2px 10px;
+    }
+    .nav-btn {
+      background: transparent; border: none; color: var(--muted);
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
+      padding: 6px 1px; border-radius: 10px; font-size: 9px; font-weight: 700; cursor: pointer;
+    }
+    .nav-btn.active { color: var(--amber); background: var(--amber-soft); }
+    .nav-btn svg { width: 18px; height: 18px; display: block; }
+
+    /* MODÁLOK */
+    .modal-bg {
+      display: none; position: fixed; inset: 0; z-index: 55;
+      background: rgba(0, 0, 0, 0.74); align-items: flex-end; justify-content: center;
+    }
+    .modal-bg.open { display: flex; }
+    .modal-box {
+      width: 100%; max-width: 490px; background: var(--surface);
+      border: 1.5px solid var(--border); border-radius: 20px 20px 0 0;
+      padding: 18px; display: flex; flex-direction: column; gap: 10px;
+      max-height: 90vh; overflow-y: auto;
+    }
+
+    .toast {
+      position: fixed; bottom: 86px; right: 16px; left: 16px;
+      margin: 0 auto; max-width: 420px; z-index: 70;
+      background: var(--green); color: #052e1e;
+      font-size: 12.5px; font-weight: 800; padding: 10px 16px;
+      border-radius: 10px; display: none; text-align: center;
+      box-shadow: 0 10px 26px rgba(0,0,0,0.45);
+    }
+    .toast.warn { background: var(--amber); color: #1c1202; }
+    .toast.err  { background: var(--red); color: #fff; }
+    .toast.show { display: block; }
+
+    /* ASZTALI TELJES ABLAKOS NÉZET (>= 900px) */
+    @media (min-width: 900px) {
+      .sidebar { display: flex; }
+      .brand-mobile, .bottom-nav { display: none; }
+      .content-col { padding-bottom: 24px; }
+      .header { padding: 12px 24px; }
+      .main { padding: 22px 24px; }
+      .sync-label-txt { display: inline; }
+      .dash-grid { grid-template-columns: 1fr 1fr; gap: 16px; }
+      .split-layout { flex-direction: row; align-items: flex-start; gap: 18px; }
+      .split-form { width: 390px; flex-shrink: 0; }
+      .split-list { flex: 1; min-width: 0; }
+      .cards-grid-2 { grid-template-columns: 1fr 1fr; gap: 12px; }
+      .cards-grid-3 { grid-template-columns: repeat(3, 1fr); gap: 12px; }
+      .modal-bg { align-items: center; }
+      .modal-box { border-radius: 20px; }
+      .toast { left: auto; right: 24px; bottom: 24px; margin: 0; text-align: left; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <!-- ASZTALI BAL OLDALSÁV -->
+    <aside class="sidebar" aria-label="Oldalsó menü">
+      <div class="sidebar-brand">
+        <img src="./A0756501-FFE0-4A5C-B9F4-1A6CCD304E77.png" alt="Szervizcheck" />
+        <div>
+          <div class="sidebar-brand-title">SZERVIZCHECK</div>
+          <div class="sidebar-brand-sub">Web + PC Szinkron</div>
+        </div>
+      </div>
+      <button type="button" class="side-btn active" data-tab="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5L12 4l9 6.5V20a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-9.5z"/></svg><span>Kezdő</span></button>
+      <button type="button" class="side-btn" data-tab="oil"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.7l5.6 5.6a8 8 0 1 1-11.2 0z"/></svg><span>Olajcsere</span></button>
+      <button type="button" class="side-btn" data-tab="other"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg><span>Egyéb (1 év)</span></button>
+      <button type="button" class="side-btn" data-tab="db"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/></svg><span>Adatbázis</span></button>
+      <button type="button" class="side-btn" data-tab="costs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/></svg><span>Költségek</span></button>
+      <button type="button" class="side-btn" data-tab="garage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 10l8-6 8 6v10H4z"/><path d="M9 20v-6h6v6"/></svg><span>Garázs</span></button>
+      <button type="button" class="side-btn" data-tab="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 .99-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Beállítások</span></button>
+      <div id="sidebar-stats" class="sidebar-footer">0 jármű • 0 bejegyzés</div>
+    </aside>
+
+    <div class="content-col">
+      <!-- FEJLÉC -->
+      <header class="header">
+        <div class="brand-mobile">SZERVIZCHECK</div>
+        <div class="header-row">
+          <button id="btn-header-emblem" type="button" class="emblem-btn" title="Embléma importálása / cseréje">
+            <img id="header-emblem-img" src="./A0756501-FFE0-4A5C-B9F4-1A6CCD304E77.png" alt="Embléma" />
+          </button>
+          <input id="file-emblem-header" type="file" accept="image/*" style="display:none;" />
+
+          <div id="veh-switcher" class="veh-switcher" role="button" tabindex="0" aria-label="Autó váltása vagy törlése">
+            <div class="veh-switcher-info">
+              <div id="header-veh-name" class="veh-switcher-name">Nincs még autó</div>
+              <div id="header-veh-meta" class="veh-switcher-meta">Adj hozzá egy autót a + Autó gombbal</div>
+            </div>
+            <div class="veh-arrow" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </div>
+          </div>
+
+          <div class="header-actions">
+            <button id="btn-header-sync" type="button" class="sync-pill" title="GitHub felhő szinkron">
+              <span id="header-sync-dot" class="sync-dot"></span>
+              <span id="header-sync-txt" class="sync-label-txt">Szinkron</span>
+            </button>
+            <button id="btn-header-add-car" type="button" class="btn btn-alfa btn-sm">+ Autó</button>
+          </div>
+        </div>
+      </header>
+
+      <!-- FŐ TARTALOM -->
+      <main class="main">
+        <!-- 1. KEZDŐ -->
+        <section id="view-home" class="view active">
+          <div id="home-alert" class="alert-banner" role="alert"></div>
+          <div id="home-empty" class="card" style="max-width:500px;margin:24px auto;text-align:center;display:none;flex-direction:column;gap:12px;align-items:center;padding:28px;">
+            <img src="./A0756501-FFE0-4A5C-B9F4-1A6CCD304E77.png" alt="Szervizcheck" style="width:68px;height:68px;border-radius:16px;" />
+            <h2 style="margin:0;font-size:19px;">Üdv a Szervizcheck-ben!</h2>
+            <div class="sub-text">Még nincs rögzített járműved. Add hozzá a saját autódat, vagy a Beállítások → GitHub szinkron fülön párosítsd a PC-s alkalmazásoddal!</div>
+            <div class="row" style="width:100%;margin-top:4px;">
+              <button id="btn-empty-add-car" type="button" class="btn btn-amber btn-block">+ Első autó felvétele</button>
+            </div>
+          </div>
+
+          <div id="home-grid" class="dash-grid">
+            <div id="card-oil" class="card"></div>
+            <div id="card-mot" class="card"></div>
+            <div id="card-timing" class="card"></div>
+            <div class="card">
+              <div class="row-between" style="margin-bottom:10px;">
+                <span class="card-title">Gyors km-óra frissítés</span>
+                <span id="odo-current" class="mono" style="font-size:12.5px;color:var(--muted);">0 km</span>
+              </div>
+              <div class="row" style="margin-bottom:10px;">
+                <input id="odo-input" type="number" min="0" inputmode="numeric" class="input mono" placeholder="Új km-óra állás" />
+                <button id="btn-odo-save" type="button" class="btn btn-green">Frissít</button>
+              </div>
+              <div class="grid-3">
+                <button type="button" class="btn btn-sm mono" data-add-km="500">+500 km</button>
+                <button type="button" class="btn btn-sm mono" data-add-km="1000">+1 000 km</button>
+                <button type="button" class="btn btn-sm mono" data-add-km="5000">+5 000 km</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. OLAJ -->
+        <section id="view-oil" class="view">
+          <div class="row-between">
+            <div>
+              <h2 class="page-title">Olajcsere napló</h2>
+              <div id="oil-sub-interval" class="sub-text">10 000 km-es intervallum</div>
+            </div>
+            <span id="oil-badge-interval" class="badge b-amber mono">10 000 km</span>
+          </div>
+          <div class="split-layout">
+            <form id="oil-form" class="card split-form" style="display:flex;flex-direction:column;gap:9px;">
+              <span class="card-title">Új olajcsere rögzítése</span>
+              <div class="grid-2">
+                <div><label class="lbl" for="oil-date">Dátum</label><input id="oil-date" type="date" class="input" required /></div>
+                <div><label class="lbl" for="oil-km">Km-óra</label><input id="oil-km" type="number" min="0" inputmode="numeric" class="input mono" required /></div>
+              </div>
+              <div class="grid-2">
+                <div><label class="lbl" for="oil-type">Olaj típus / viszkozitás</label><input id="oil-type" type="text" class="input" placeholder="pl. 5W-40" /></div>
+                <div><label class="lbl" for="oil-filter">Olajszűrő</label><input id="oil-filter" type="text" class="input" placeholder="pl. Mann W719/30" /></div>
+              </div>
+              <div>
+                <label class="lbl">További szűrők</label>
+                <div class="chk-grid">
+                  <label class="chk-pill"><input id="chk-fuel" type="checkbox" /> Üzemanyagszűrő</label>
+                  <label class="chk-pill"><input id="chk-air" type="checkbox" /> Levegőszűrő</label>
+                  <label class="chk-pill"><input id="chk-cabin" type="checkbox" /> Pollenszűrő</label>
+                </div>
+              </div>
+              <div class="grid-2">
+                <div><label class="lbl" for="oil-cost">Költség (Ft)</label><input id="oil-cost" type="number" min="0" value="0" inputmode="numeric" class="input mono" /></div>
+                <div><label class="lbl" for="oil-note">Megjegyzés</label><input id="oil-note" type="text" class="input" placeholder="Opcionális" /></div>
+              </div>
+              <button type="submit" class="btn btn-amber btn-block">+ Olajcsere mentése</button>
+            </form>
+            <div id="oil-list" class="split-list" style="display:flex;flex-direction:column;gap:10px;"></div>
+          </div>
+        </section>
+
+        <!-- 3. EGYÉB (1 ÉV) -->
+        <section id="view-other" class="view">
+          <div>
+            <h2 class="page-title">Egyéb javítások &amp; feljegyzések</h2>
+            <div class="sub-text">Fék, futómű, generátor, turbó, apróságok — az elmúlt 1 év bejegyzései</div>
+          </div>
+          <div class="split-layout">
+            <form id="other-form" class="card split-form" style="display:flex;flex-direction:column;gap:9px;">
+              <span class="card-title">Új bejegyzés rögzítése</span>
+              <div><label class="lbl" for="other-title">Megnevezés</label><input id="other-title" type="text" class="input" required placeholder="pl. Hátsó lengőkar szilentek" /></div>
+              <div class="grid-2">
+                <div><label class="lbl" for="other-date">Dátum</label><input id="other-date" type="date" class="input" required /></div>
+                <div><label class="lbl" for="other-km">Km-óra (opcionális)</label><input id="other-km" type="number" min="0" inputmode="numeric" class="input mono" placeholder="—" /></div>
+              </div>
+              <div class="grid-2">
+                <div><label class="lbl" for="other-cost">Költség (Ft)</label><input id="other-cost" type="number" min="0" value="0" inputmode="numeric" class="input mono" /></div>
+                <div><label class="lbl" for="other-note">Megjegyzés</label><input id="other-note" type="text" class="input" placeholder="Opcionális" /></div>
+              </div>
+              <button type="submit" class="btn btn-green btn-block">+ Bejegyzés mentése</button>
+            </form>
+            <div id="other-list" class="split-list" style="display:flex;flex-direction:column;gap:10px;"></div>
+          </div>
+        </section>
+
+        <!-- 4. ADATBÁZIS -->
+        <section id="view-db" class="view">
+          <div>
+            <h2 class="page-title">Adatbázis</h2>
+            <div class="sub-text">Teljes kereshető előzménylista (1 évnél régebbi tételekkel együtt)</div>
+          </div>
+          <div class="row" style="flex-wrap:wrap;">
+            <input id="db-search" type="text" class="input" style="flex:2;min-width:180px;" placeholder="Keresés megnevezés, olaj, szűrő, megjegyzés..." />
+            <select id="db-year" class="select" style="flex:1;min-width:115px;"></select>
+            <select id="db-cat" class="select" style="flex:1;min-width:135px;">
+              <option value="all">Minden kategória</option>
+              <option value="oil">Olajcsere</option>
+              <option value="timing">Vezérléscsere</option>
+              <option value="other">Egyéb javítás</option>
+            </select>
+          </div>
+          <div id="db-summary" class="row-between mono" style="font-size:12px;color:var(--muted);"></div>
+          <div id="db-list" class="cards-grid-2"></div>
+        </section>
+
+        <!-- 5. KÖLTSÉG -->
+        <section id="view-costs" class="view">
+          <div class="row-between">
+            <div>
+              <h2 class="page-title">Éves költségek</h2>
+              <div class="sub-text">Kategória bontás és éves összesítő</div>
+            </div>
+            <select id="cost-year" class="select mono" style="width:auto;min-width:110px;"></select>
+          </div>
+          <div id="cost-total-card" class="card"></div>
+          <div id="cost-cats" class="cards-grid-3"></div>
+          <div id="cost-archive" class="card" style="display:flex;flex-direction:column;gap:8px;"></div>
+        </section>
+
+        <!-- 6. GARÁZS -->
+        <section id="view-garage" class="view">
+          <div class="row-between">
+            <div>
+              <h2 class="page-title">Garázs</h2>
+              <div class="sub-text">Járművek hozzáadása, szerkesztése, váltása és törlése</div>
+            </div>
+            <button id="btn-garage-add-car" type="button" class="btn btn-amber btn-sm">+ Új autó</button>
+          </div>
+          <div id="garage-list" class="cards-grid-2"></div>
+        </section>
+
+        <!-- 7. BEÁLLÍTÁS -->
+        <section id="view-settings" class="view">
+          <div>
+            <h2 class="page-title">Beállítások</h2>
+            <div class="sub-text">GitHub felhő szinkron (PC ↔ Mobil), embléma, csereperiódusok és mentés</div>
+          </div>
+
+          <div class="dash-grid">
+            <!-- GITHUB FELHŐ SZINKRON -->
+            <div class="card" style="display:flex;flex-direction:column;gap:10px;">
+              <div class="row-between">
+                <span class="card-title">GitHub Felhő Szinkron (PC ↔ Mobil)</span>
+                <span id="set-sync-badge" class="badge b-muted">Nincs beállítva</span>
+              </div>
+              <div class="sub-text">Privát GitHub Gist alapú valós idejű adatszinkron. Illeszd be a PC-s appból kimásolt párosítási kódot, vagy hozz létre új szinkront a GitHub tokeneddel!</div>
+              <div>
+                <label class="lbl" for="sync-pair-input">Párosítási kód beillesztése (1 lépéses összekötés)</label>
+                <div class="row">
+                  <input id="sync-pair-input" type="password" class="input mono" placeholder="SZC1:..." />
+                  <button id="btn-sync-pair-apply" type="button" class="btn btn-green btn-sm">Összeköt</button>
+                </div>
+              </div>
+              <div class="grid-2">
+                <div>
+                  <label class="lbl" for="sync-token">GitHub Token (gist jog)</label>
+                  <input id="sync-token" type="password" class="input mono" placeholder="ghp_..." />
+                </div>
+                <div>
+                  <label class="lbl" for="sync-gist">Privát Gist ID</label>
+                  <input id="sync-gist" type="text" class="input mono" placeholder="automatikus" />
+                </div>
+              </div>
+              <div class="grid-2">
+                <button id="btn-sync-create" type="button" class="btn btn-amber btn-sm">Új szinkron létrehozása</button>
+                <button id="btn-sync-now" type="button" class="btn btn-green btn-sm">Szinkronizálás most</button>
+              </div>
+              <div class="grid-2">
+                <button id="btn-sync-copy-pair" type="button" class="btn btn-sm">Párosítási kód másolása</button>
+                <button id="btn-sync-clear" type="button" class="btn btn-red btn-sm">Szinkron leválasztása</button>
+              </div>
+            </div>
+
+            <!-- FELSŐ EMBLÉMA + ÉRTESÍTÉSEK -->
+            <div style="display:flex;flex-direction:column;gap:14px;">
+              <div class="card" style="display:flex;flex-direction:column;gap:10px;">
+                <span class="card-title">Felső embléma</span>
+                <div class="row">
+                  <img id="set-emblem-preview" src="./A0756501-FFE0-4A5C-B9F4-1A6CCD304E77.png" alt="Előnézet" style="width:44px;height:44px;border-radius:50%;object-fit:cover;border:1.5px solid var(--border);" />
+                  <div class="sub-text" style="flex:1;">Importálhatsz saját márkalogót (PNG, JPG, SVG, WEBP). Szinkronizálódik PC és telefon között is.</div>
+                </div>
+                <div class="grid-2">
+                  <button id="btn-set-emblem-import" type="button" class="btn btn-amber btn-sm">Embléma importálása</button>
+                  <button id="btn-set-emblem-reset" type="button" class="btn btn-sm">Alapértelmezett</button>
+                </div>
+              </div>
+
+              <div class="card" style="display:flex;flex-direction:column;gap:10px;">
+                <div class="row-between">
+                  <span class="card-title">Értesítések</span>
+                  <span id="set-notif-badge" class="badge b-muted">Kikapcsolva</span>
+                </div>
+                <label class="chk-pill" style="justify-content:space-between;">
+                  <span>Értesítések engedélyezése az appban</span>
+                  <input id="set-notif-toggle" type="checkbox" />
+                </label>
+                <div class="grid-2">
+                  <button id="btn-notif-req" type="button" class="btn btn-amber btn-sm">Engedély kérése</button>
+                  <button id="btn-notif-test" type="button" class="btn btn-sm">Teszt értesítés</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- CSEREPERIÓDUSOK -->
+            <form id="settings-form" class="card" style="display:flex;flex-direction:column;gap:10px;">
+              <span class="card-title">Csereperiódusok</span>
+              <div class="grid-2">
+                <div><label class="lbl" for="set-oil-int">Olajcsere (km)</label><input id="set-oil-int" type="number" min="500" step="500" class="input mono" required /></div>
+                <div><label class="lbl" for="set-oil-warn">Olaj előjelzés (km)</label><input id="set-oil-warn" type="number" min="50" step="100" class="input mono" required /></div>
+              </div>
+              <div class="grid-2">
+                <div><label class="lbl" for="set-timing-int">Vezérlés (km)</label><input id="set-timing-int" type="number" min="5000" step="5000" class="input mono" required /></div>
+                <div><label class="lbl" for="set-mot-warn">Műszaki előjelzés (nap)</label><input id="set-mot-warn" type="number" min="1" step="1" class="input mono" required /></div>
+              </div>
+              <button type="submit" class="btn btn-green btn-block">Mentés</button>
+            </form>
+
+            <!-- MENTÉS / NULLÁZÁS -->
+            <div class="card" style="display:flex;flex-direction:column;gap:10px;">
+              <span class="card-title">Mentés / Visszaállítás</span>
+              <div class="grid-2">
+                <button id="btn-export" type="button" class="btn">JSON export</button>
+                <button id="btn-import" type="button" class="btn">JSON import</button>
+              </div>
+              <input id="file-import" type="file" accept="application/json" style="display:none;" />
+              <button id="btn-reset-all" type="button" class="btn btn-red btn-block">Teljes nullázás (minden adat törlése)</button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- MOBIL ALSÓ 7 FÜLES NAVIGÁCIÓ -->
+  <nav class="bottom-nav" aria-label="Alsó menü">
+    <button type="button" class="nav-btn active" data-tab="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5L12 4l9 6.5V20a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-9.5z"/></svg><span>Kezdő</span></button>
+    <button type="button" class="nav-btn" data-tab="oil"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.7l5.6 5.6a8 8 0 1 1-11.2 0z"/></svg><span>Olaj</span></button>
+    <button type="button" class="nav-btn" data-tab="other"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg><span>Egyéb</span></button>
+    <button type="button" class="nav-btn" data-tab="db"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/></svg><span>Adatbázis</span></button>
+    <button type="button" class="nav-btn" data-tab="costs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/></svg><span>Költség</span></button>
+    <button type="button" class="nav-btn" data-tab="garage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 10l8-6 8 6v10H4z"/><path d="M9 20v-6h6v6"/></svg><span>Garázs</span></button>
+    <button type="button" class="nav-btn" data-tab="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 .99-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Beállítás</span></button>
+  </nav>
+
+  <!-- FEJLÉC AUTÓVÁLTÓ / TÖRLŐ DROPDOWN -->
+  <div id="veh-dropdown-bg" class="veh-dropdown-bg">
+    <div id="veh-dropdown" class="veh-dropdown"></div>
+  </div>
+
+  <!-- MODAL: AUTÓ -->
+  <div id="modal-car" class="modal-bg">
+    <form id="car-form" class="modal-box">
+      <div class="row-between">
+        <strong id="modal-car-title" style="font-size:15px;">Új autó felvétele</strong>
+        <button type="button" class="btn btn-sm" data-close="modal-car">Bezár</button>
+      </div>
+      <input id="car-id" type="hidden" value="" />
+      <div><label class="lbl" for="car-name">Autó neve / típus</label><input id="car-name" type="text" class="input" required placeholder="pl. Audi A4 B7 1.9 TDI" /></div>
+      <div class="grid-2">
+        <div><label class="lbl" for="car-engine">Motorkód</label><input id="car-engine" type="text" class="input mono" placeholder="pl. 932A2000" /></div>
+        <div><label class="lbl" for="car-plate">Rendszám</label><input id="car-plate" type="text" class="input mono" placeholder="pl. ABC-123" /></div>
+      </div>
+      <div class="grid-2">
+        <div><label class="lbl" for="car-km">Jelenlegi km</label><input id="car-km" type="number" min="0" inputmode="numeric" value="0" class="input mono" required /></div>
+        <div><label class="lbl" for="car-mot">Műszaki lejárat (opcionális)</label><input id="car-mot" type="date" class="input" /></div>
+      </div>
+      <div>
+        <label class="lbl">Autó embléma (opcionális)</label>
+        <div class="row">
+          <img id="car-emblem-preview" src="./A0756501-FFE0-4A5C-B9F4-1A6CCD304E77.png" alt="Embléma" style="width:38px;height:38px;border-radius:50%;object-fit:cover;border:1px solid var(--border);" />
+          <button id="btn-car-emblem-pick" type="button" class="btn btn-sm" style="flex:1;">Embléma importálása...</button>
+          <button id="btn-car-emblem-clear" type="button" class="btn btn-sm">Alap</button>
+          <input id="file-emblem-car" type="file" accept="image/*" style="display:none;" />
+        </div>
+      </div>
+      <button type="submit" class="btn btn-amber btn-block">Autó mentése</button>
+    </form>
+  </div>
+
+  <!-- MODAL: VEZÉRLÉS -->
+  <div id="modal-timing" class="modal-bg">
+    <form id="timing-form" class="modal-box">
+      <div class="row-between">
+        <strong style="font-size:15px;">Vezérléscsere rögzítése</strong>
+        <button type="button" class="btn btn-sm" data-close="modal-timing">Bezár</button>
+      </div>
+      <div class="grid-2">
+        <div><label class="lbl" for="tim-date">Dátum</label><input id="tim-date" type="date" class="input" required /></div>
+        <div><label class="lbl" for="tim-km">Km-óra</label><input id="tim-km" type="number" min="0" inputmode="numeric" class="input mono" required /></div>
+      </div>
+      <div class="grid-2">
+        <div><label class="lbl" for="tim-cost">Költség (Ft)</label><input id="tim-cost" type="number" min="0" value="0" inputmode="numeric" class="input mono" /></div>
+        <div><label class="lbl" for="tim-note">Megjegyzés</label><input id="tim-note" type="text" class="input" placeholder="pl. szíj, görgők, vízpumpa" /></div>
+      </div>
+      <button type="submit" class="btn btn-alfa btn-block">Vezérléscsere mentése</button>
+    </form>
+  </div>
+
+  <!-- MODAL: TELJES NULLÁZÁS MEGERŐSÍTÉS -->
+  <div id="modal-reset" class="modal-bg">
+    <div class="modal-box">
+      <strong style="font-size:16px;color:#fca5a5;">Teljes nullázás</strong>
+      <div class="sub-text">Biztosan törölni szeretnéd az összes járművet, szervizbejegyzést és egyéni beállítást? Ez a művelet a szinkronizált felhőbe is továbbítódik.</div>
+      <div class="grid-2" style="margin-top:6px;">
+        <button type="button" class="btn" data-close="modal-reset">Mégse</button>
+        <button id="btn-confirm-reset" type="button" class="btn btn-red">Igen, mindent nulláz</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast">Mentve</div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var STORAGE_KEY = 'szervizcheck_db_v4';
+      var SYNC_KEY = 'szervizcheck_sync_v1';
+      var GIST_FILENAME = 'szervizcheck_data.json';
+      var DEFAULT_ICON = './A0756501-FFE0-4A5C-B9F4-1A6CCD304E77.png';
+      var TODAY = new Date().toISOString().slice(0, 10);
+      var CURRENT_YEAR = TODAY.slice(0, 4);
+
+      var DEFAULT_SETTINGS = {
+        oilInterval: 10000,
+        oilWarn: 1000,
+        timingInterval: 60000,
+        motWarnDays: 30,
+        notifEnabled: true,
+        customEmblem: ''
+      };
+
+      var db = null;
+      var syncCfg = { token: '', gistId: '', lastSyncedAt: 0 };
+      var syncState = 'idle'; // idle | ok | busy | err
+      var pushTimer = null;
+      var carModalEmblem = '';
+
+      var ui = {
+        tab: 'home',
+        dbSearch: '',
+        dbYear: 'all',
+        dbCat: 'all',
+        costYear: CURRENT_YEAR,
+        motEditing: false
+      };
+
+      function $(id) { return document.getElementById(id); }
+
+      function esc(val) {
+        return String(val == null ? '' : val)
+          .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      }
+
+      function fmtNum(n) { return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
+      function fmtFt(n) { return fmtNum(n) + ' Ft'; }
+      function fmtDate(d) { return d ? String(d).replace(/-/g, '.') + '.' : '—'; }
+
+      function createEmptyDB() {
+        return {
+          updatedAt: 0,
+          activeVehicleId: null,
+          settings: Object.assign({}, DEFAULT_SETTINGS),
+          vehicles: [],
+          entries: []
+        };
+      }
+
+      function normalizeDB(raw) {
+        var out = createEmptyDB();
+        if (!raw || typeof raw !== 'object') return out;
+        out.updatedAt = Number(raw.updatedAt) || 0;
+        out.vehicles = Array.isArray(raw.vehicles) ? raw.vehicles : [];
+        out.entries = Array.isArray(raw.entries) ? raw.entries : [];
+        out.settings = Object.assign({}, DEFAULT_SETTINGS, raw.settings && typeof raw.settings === 'object' ? raw.settings : {});
+        out.activeVehicleId = raw.activeVehicleId || null;
+        if (out.vehicles.length && !out.vehicles.some(function (v) { return v.id === out.activeVehicleId; })) {
+          out.activeVehicleId = out.vehicles[0].id;
+        } else if (!out.vehicles.length) {
+          out.activeVehicleId = null;
+        }
+        return out;
+      }
+
+      function loadSyncCfg() {
+        try {
+          var raw = localStorage.getItem(SYNC_KEY);
+          if (raw) {
+            var p = JSON.parse(raw);
+            syncCfg.token = String(p.token || '').trim();
+            syncCfg.gistId = String(p.gistId || '').trim();
+            syncCfg.lastSyncedAt = Number(p.lastSyncedAt) || 0;
+          }
+        } catch (e) {}
+      }
+
+      function saveSyncCfg() {
+        try { localStorage.setItem(SYNC_KEY, JSON.stringify(syncCfg)); } catch (e) {}
+      }
+
+      function isSyncConfigured() { return !!(syncCfg.token && syncCfg.gistId); }
+
+      function loadDB() {
+        try {
+          var raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            db = normalizeDB(JSON.parse(raw));
+            return;
+          }
+        } catch (e) {}
+        db = createEmptyDB();
+        saveLocalOnly();
+      }
+
+      function saveLocalOnly() {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); } catch (e) {}
+      }
+
+      function saveDB(triggerCloud) {
+        db.updatedAt = Date.now();
+        saveLocalOnly();
+        if (triggerCloud !== false && isSyncConfigured()) {
+          scheduleCloudPush();
+        }
+      }
+
+      function getSettings() {
+        var s = (db && db.settings) ? db.settings : DEFAULT_SETTINGS;
+        return {
+          oilInterval: Math.max(500, Number(s.oilInterval) || 10000),
+          oilWarn: Math.max(50, Number(s.oilWarn) || 1000),
+          timingInterval: Math.max(5000, Number(s.timingInterval) || 60000),
+          motWarnDays: Math.max(1, Number(s.motWarnDays) || 30),
+          notifEnabled: s.notifEnabled !== false,
+          customEmblem: s.customEmblem || ''
+        };
+      }
+
+      function getActiveVehicle() {
+        if (!db || !db.vehicles) return null;
+        for (var i = 0; i < db.vehicles.length; i++) {
+          if (db.vehicles[i].id === db.activeVehicleId) return db.vehicles[i];
+        }
+        return null;
+      }
+
+      function getEntries(vid) {
+        return db.entries.filter(function (e) { return e.vehicleId === vid; });
+      }
+
+      function sortDesc(list) {
+        return list.slice().sort(function (a, b) {
+          var da = String(a.date || '0000-00-00');
+          var dbd = String(b.date || '0000-00-00');
+          if (dbd !== da) return dbd > da ? 1 : -1;
+          return (Number(b.id) || 0) - (Number(a.id) || 0);
+        });
+      }
+
+      function getEmblemSrc(veh) {
+        if (veh && veh.emblem) return veh.emblem;
+        var g = getSettings().customEmblem;
+        if (g) return g;
+        return DEFAULT_ICON;
+      }
+
+      var toastTimer = null;
+      function showToast(msg, kind) {
+        var el = $('toast');
+        if (!el) return;
+        el.textContent = msg;
+        el.className = 'toast show' + (kind === 'warn' ? ' warn' : (kind === 'err' ? ' err' : ''));
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2800);
+      }
+
+      // ---------- KÉP ÁTMÉRETEZÉS EMBLÉMÁHOZ ----------
+      function fileToEmblemDataURI(file, cb) {
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function () {
+          var img = new Image();
+          img.onload = function () {
+            var maxDim = 256;
+            var w = img.naturalWidth || maxDim;
+            var h = img.naturalHeight || maxDim;
+            if (w > maxDim || h > maxDim) {
+              var ratio = Math.min(maxDim / w, maxDim / h);
+              w = Math.max(1, Math.round(w * ratio));
+              h = Math.max(1, Math.round(h * ratio));
+            }
+            var c = document.createElement('canvas');
+            c.width = w; c.height = h;
+            var ctx = c.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            cb(c.toDataURL('image/png'));
+          };
+          img.onerror = function () { showToast('Nem sikerült beolvasni a képet', 'err'); };
+          img.src = String(reader.result || '');
+        };
+        reader.readAsDataURL(file);
+      }
+
+      // ---------- GITHUB GIST FELHŐ SZINKRON ----------
+      function updateSyncIndicators() {
+        var dot = $('header-sync-dot');
+        var txt = $('header-sync-txt');
+        var badge = $('set-sync-badge');
+        if (!dot || !txt || !badge) return;
+
+        if (!isSyncConfigured()) {
+          dot.className = 'sync-dot';
+          txt.textContent = 'Szinkron';
+          badge.className = 'badge b-muted';
+          badge.textContent = 'Nincs beállítva';
+        } else if (syncState === 'busy') {
+          dot.className = 'sync-dot busy';
+          txt.textContent = 'Szinkron...';
+          badge.className = 'badge b-amber';
+          badge.textContent = 'Folyamatban...';
+        } else if (syncState === 'err') {
+          dot.className = 'sync-dot err';
+          txt.textContent = 'Hiba';
+          badge.className = 'badge b-red';
+          badge.textContent = 'Szinkron hiba';
+        } else {
+          dot.className = 'sync-dot ok';
+          txt.textContent = 'Szinkronizálva';
+          badge.className = 'badge b-green';
+          badge.textContent = 'Aktív (GitHub)';
+        }
+      }
+
+      function scheduleCloudPush() {
+        clearTimeout(pushTimer);
+        pushTimer = setTimeout(function () { cloudPush(true); }, 700);
+      }
+
+      function githubHeaders(token) {
+        return {
+          'Authorization': 'Bearer ' + token,
+          'Accept': 'application/vnd.github+json',
+          'Content-Type': 'application/json'
+        };
+      }
+
+      async function cloudPush(silent) {
+        if (!isSyncConfigured()) return false;
+        syncState = 'busy'; updateSyncIndicators();
+        try {
+          var body = { files: {} };
+          body.files[GIST_FILENAME] = { content: JSON.stringify(db, null, 2) };
+          var res = await fetch('https://api.github.com/gists/' + encodeURIComponent(syncCfg.gistId), {
+            method: 'PATCH',
+            headers: githubHeaders(syncCfg.token),
+            body: JSON.stringify(body)
+          });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          syncCfg.lastSyncedAt = Date.now();
+          saveSyncCfg();
+          syncState = 'ok'; updateSyncIndicators();
+          if (!silent) showToast('Feltöltve a GitHub felhőbe!');
+          return true;
+        } catch (e) {
+          syncState = 'err'; updateSyncIndicators();
+          if (!silent) showToast('Felhő mentési hiba (' + e.message + ')', 'err');
+          return false;
+        }
+      }
+
+      async function cloudSyncNow(silent) {
+        if (!isSyncConfigured()) {
+          if (!silent) { switchTab('settings'); showToast('Állítsd be a GitHub szinkront!', 'warn'); }
+          return;
+        }
+        syncState = 'busy'; updateSyncIndicators();
+        try {
+          var res = await fetch('https://api.github.com/gists/' + encodeURIComponent(syncCfg.gistId) + '?t=' + Date.now(), {
+            method: 'GET',
+            headers: githubHeaders(syncCfg.token)
+          });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          var gist = await res.json();
+          var fileObj = gist.files && gist.files[GIST_FILENAME];
+          var remote = null;
+          if (fileObj && fileObj.content) {
+            try { remote = normalizeDB(JSON.parse(fileObj.content)); } catch (e) {}
+          }
+          var localEmpty = db.vehicles.length === 0 && db.entries.length === 0;
+          var remoteHasData = remote && (remote.vehicles.length > 0 || remote.entries.length > 0 || remote.updatedAt > 0);
+
+          var localUpd = Number(db.updatedAt) || 0;
+          if (remote && (remote.updatedAt > localUpd || (localUpd === 0 && localEmpty && remoteHasData))) {
+            db = remote;
+            saveLocalOnly();
+            syncCfg.lastSyncedAt = Date.now();
+            saveSyncCfg();
+            syncState = 'ok';
+            renderAll();
+            if (!silent) showToast('Frissítve a GitHub felhőből!');
+          } else if (localUpd > (remote ? remote.updatedAt : 0) || (!remote && !localEmpty)) {
+            await cloudPush(silent);
+          } else {
+            syncState = 'ok'; updateSyncIndicators();
+            if (!silent) showToast('Minden adat naprakész!');
+          }
+        } catch (e) {
+          syncState = 'err'; updateSyncIndicators();
+          if (!silent) showToast('Szinkronizálási hiba (' + e.message + ')', 'err');
+        }
+      }
+
+      async function createNewCloudSync() {
+        var tok = ($('sync-token').value || '').trim();
+        if (!tok) { showToast('Add meg a GitHub tokent (gist joggal)!', 'warn'); $('sync-token').focus(); return; }
+        syncState = 'busy'; updateSyncIndicators();
+        try {
+          db.updatedAt = db.updatedAt || Date.now();
+          var body = {
+            description: 'Szervizcheck – privát felhő adatszinkron (PC ↔ Mobil)',
+            public: false,
+            files: {}
+          };
+          body.files[GIST_FILENAME] = { content: JSON.stringify(db, null, 2) };
+          var res = await fetch('https://api.github.com/gists', {
+            method: 'POST',
+            headers: githubHeaders(tok),
+            body: JSON.stringify(body)
+          });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          var gist = await res.json();
+          syncCfg.token = tok;
+          syncCfg.gistId = gist.id;
+          syncCfg.lastSyncedAt = Date.now();
+          saveSyncCfg();
+          saveLocalOnly();
+          syncState = 'ok';
+          renderSettings();
+          showToast('Privát felhő szinkron létrehozva!');
+        } catch (e) {
+          syncState = 'err'; updateSyncIndicators();
+          showToast('Nem sikerült létrehozni (' + e.message + ')', 'err');
+        }
+      }
+
+      function makePairingCode() {
+        if (!isSyncConfigured()) return '';
+        var payload = JSON.stringify({ t: syncCfg.token, g: syncCfg.gistId });
+        return 'SZC1:' + btoa(unescape(encodeURIComponent(payload)));
+      }
+
+      function applyPairingCode(raw) {
+        var s = (raw || '').trim();
+        if (!s.startsWith('SZC1:')) { showToast('Érvénytelen párosítási kód!', 'err'); return; }
+        try {
+          var decoded = decodeURIComponent(escape(atob(s.slice(5))));
+          var obj = JSON.parse(decoded);
+          if (!obj.t || !obj.g) throw new Error('hiányos');
+          syncCfg.token = String(obj.t).trim();
+          syncCfg.gistId = String(obj.g).trim();
+          saveSyncCfg();
+          $('sync-pair-input').value = '';
+          renderSettings();
+          cloudSyncNow(false);
+        } catch (e) {
+          showToast('Hibás párosítási kód', 'err');
+        }
+      }
+
+      // ---------- ÁLLAPOT SZÁMÍTÁSOK ----------
+      function getOilStatus(veh) {
+        var st = getSettings();
+        var oils = sortDesc(getEntries(veh.id).filter(function (e) { return e.category === 'oil'; }));
+        var last = oils[0] || null;
+        if (!last) return { last: null, lastKm: null, targetKm: null, remaining: null, pct: 0, interval: st.oilInterval, warn: st.oilWarn };
+        var cur = Number(veh.km || 0);
+        var lastKm = last.km != null ? Number(last.km) : cur;
+        var targetKm = lastKm + st.oilInterval;
+        var driven = Math.max(0, cur - lastKm);
+        return {
+          last: last, lastKm: lastKm, targetKm: targetKm,
+          remaining: targetKm - cur,
+          pct: Math.min(100, Math.max(0, Math.round((driven / st.oilInterval) * 100))),
+          interval: st.oilInterval, warn: st.oilWarn
+        };
+      }
+
+      function getTimingStatus(veh) {
+        var st = getSettings();
+        var tims = sortDesc(getEntries(veh.id).filter(function (e) { return e.category === 'timing'; }));
+        var last = tims[0] || null;
+        if (!last) return { last: null, lastKm: null, targetKm: null, remaining: null, pct: 0, interval: st.timingInterval };
+        var cur = Number(veh.km || 0);
+        var lastKm = last.km != null ? Number(last.km) : cur;
+        var targetKm = lastKm + st.timingInterval;
+        var driven = Math.max(0, cur - lastKm);
+        return {
+          last: last, lastKm: lastKm, targetKm: targetKm,
+          remaining: targetKm - cur,
+          pct: Math.min(100, Math.max(0, Math.round((driven / st.timingInterval) * 100))),
+          interval: st.timingInterval
+        };
+      }
+
+      function getMotDays(veh) {
+        if (!veh || !veh.motExpiry) return null;
+        var t0 = new Date(TODAY + 'T00:00:00').getTime();
+        var t1 = new Date(veh.motExpiry + 'T00:00:00').getTime();
+        return isNaN(t1) ? null : Math.round((t1 - t0) / 86400000);
+      }
+
+      function collectAlerts(veh) {
+        if (!veh) return [];
+        var st = getSettings();
+        var msgs = [];
+        var oil = getOilStatus(veh);
+        if (oil.remaining !== null) {
+          if (oil.remaining <= 0) msgs.push({ danger: true, text: 'Olajcsere túlfutás: ' + fmtNum(Math.abs(oil.remaining)) + ' km!' });
+          else if (oil.remaining <= oil.warn) msgs.push({ danger: false, text: 'Olajcsere esedékes: ' + fmtNum(oil.remaining) + ' km múlva.' });
+        }
+        var tim = getTimingStatus(veh);
+        if (tim.remaining !== null) {
+          if (tim.remaining <= 0) msgs.push({ danger: true, text: 'Vezérléscsere túlfutás: ' + fmtNum(Math.abs(tim.remaining)) + ' km!' });
+          else if (tim.remaining <= 5000) msgs.push({ danger: false, text: 'Vezérléscsere hamarosan: ' + fmtNum(tim.remaining) + ' km múlva.' });
+        }
+        var motDays = getMotDays(veh);
+        if (motDays !== null) {
+          if (motDays < 0) msgs.push({ danger: true, text: 'A műszaki vizsga lejárt ' + Math.abs(motDays) + ' napja!' });
+          else if (motDays <= st.motWarnDays) msgs.push({ danger: false, text: 'Műszaki vizsga lejár ' + motDays + ' nap múlva.' });
+        }
+        return msgs;
+      }
+
+      function triggerBrowserNotification(title, body) {
+        try {
+          if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+            new Notification(title, { body: body, icon: DEFAULT_ICON });
+          }
+        } catch (e) {}
+      }
+
+      function checkAndNotify(veh) {
+        if (!getSettings().notifEnabled || !veh) return;
+        var alerts = collectAlerts(veh);
+        if (alerts.length) triggerBrowserNotification('Szervizcheck – ' + veh.name, alerts[0].text);
+      }
+
+      // ---------- FEJLÉC & AUTÓVÁLTÓ DROPDOWN ----------
+      function renderHeader() {
+        var active = getActiveVehicle();
+        $('header-emblem-img').src = getEmblemSrc(active);
+        $('sidebar-stats').textContent = db.vehicles.length + ' jármű • ' + db.entries.length + ' bejegyzés';
+        if (active) {
+          $('header-veh-name').textContent = active.name;
+          $('header-veh-meta').textContent = (active.engine || '—') + ' | ' + (active.plate || '—') + ' | ' + fmtNum(active.km) + ' km';
+        } else {
+          $('header-veh-name').textContent = 'Nincs még autó';
+          $('header-veh-meta').textContent = 'Adj hozzá egy autót a + Autó gombbal';
+        }
+        updateSyncIndicators();
+      }
+
+      function openVehicleDropdown() {
+        var bg = $('veh-dropdown-bg');
+        var box = $('veh-dropdown');
+        var anchor = $('veh-switcher').getBoundingClientRect();
+
+        var html = '<div class="row-between" style="padding:0 4px 2px;"><span class="card-title">Járművek (' + db.vehicles.length + ')</span><span style="font-size:10.5px;color:var(--dim);">Váltás / Törlés</span></div>';
+        if (!db.vehicles.length) {
+          html += '<div style="text-align:center;color:var(--muted);font-size:12px;padding:12px;">Még nincs felvett autó.</div>';
+        } else {
+          html += '<div class="drop-list">';
+          db.vehicles.forEach(function (v) {
+            var active = v.id === db.activeVehicleId;
+            html +=
+              '<div class="drop-row' + (active ? ' active' : '') + '" data-drop-sel="' + esc(v.id) + '">' +
+                '<img class="drop-emb" src="' + esc(getEmblemSrc(v)) + '" alt="" />' +
+                '<div class="drop-info">' +
+                  '<div class="row" style="gap:5px;">' + (active ? '<span class="badge b-amber" style="font-size:9px;padding:1px 6px;">AKTÍV</span>' : '') + '<div class="drop-name">' + esc(v.name) + '</div></div>' +
+                  '<div class="drop-meta">' + esc(v.engine || '—') + ' | ' + esc(v.plate || '—') + ' | ' + fmtNum(v.km) + ' km</div>' +
+                '</div>' +
+                '<button type="button" class="icon-act edit" title="Szerkesztés" data-drop-edit="' + esc(v.id) + '"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>' +
+                '<button type="button" class="icon-act del" title="Törlés" data-drop-del="' + esc(v.id) + '"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg></button>' +
+              '</div>';
+          });
+          html += '</div>';
+        }
+        html += '<button id="btn-drop-add" type="button" class="btn btn-amber btn-sm btn-block">+ Új autó felvétele</button>';
+        box.innerHTML = html;
+
+        var left = Math.max(12, Math.min(anchor.left, window.innerWidth - Math.min(420, window.innerWidth - 24) - 12));
+        box.style.left = left + 'px';
+        box.style.top = (anchor.bottom + 6) + 'px';
+        bg.classList.add('open');
+
+        box.querySelectorAll('[data-drop-sel]').forEach(function (el) {
+          el.addEventListener('click', function () {
+            closeVehicleDropdown();
+            activateVehicle(this.getAttribute('data-drop-sel'));
+          });
+        });
+        box.querySelectorAll('[data-drop-edit]').forEach(function (el) {
+          el.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+            closeVehicleDropdown();
+            openCarModal(this.getAttribute('data-drop-edit'));
+          });
+        });
+        box.querySelectorAll('[data-drop-del]').forEach(function (el) {
+          el.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+            closeVehicleDropdown();
+            deleteVehicle(this.getAttribute('data-drop-del'));
+          });
+        });
+        var addB = $('btn-drop-add');
+        if (addB) addB.addEventListener('click', function () { closeVehicleDropdown(); openCarModal(null); });
+      }
+
+      function closeVehicleDropdown() { $('veh-dropdown-bg').classList.remove('open'); }
+
+      function activateVehicle(vid) {
+        if (db.activeVehicleId === vid) return;
+        db.activeVehicleId = vid;
+        ui.motEditing = false;
+        saveDB();
+        renderAll();
+        var v = getActiveVehicle();
+        if (v) showToast('Aktív: ' + v.name);
+      }
+
+      function deleteVehicle(vid) {
+        db.vehicles = db.vehicles.filter(function (v) { return v.id !== vid; });
+        db.entries = db.entries.filter(function (e) { return e.vehicleId !== vid; });
+        if (db.activeVehicleId === vid) db.activeVehicleId = db.vehicles[0] ? db.vehicles[0].id : null;
+        ui.motEditing = false;
+        saveDB();
+        renderAll();
+        showToast('Autó törölve', 'warn');
+      }
+
+      // ---------- 1. KEZDŐ ----------
+      function renderHome() {
+        var veh = getActiveVehicle();
+        var banner = $('home-alert');
+        if (!veh) {
+          banner.className = 'alert-banner';
+          $('home-empty').style.display = 'flex';
+          $('home-grid').style.display = 'none';
+          return;
+        }
+        $('home-empty').style.display = 'none';
+        $('home-grid').style.display = 'grid';
+
+        $('odo-current').textContent = fmtNum(veh.km) + ' km';
+        if (document.activeElement !== $('odo-input')) $('odo-input').value = veh.km;
+
+        var alerts = collectAlerts(veh);
+        if (alerts.length) {
+          var danger = alerts.some(function (a) { return a.danger; });
+          banner.className = 'alert-banner show' + (danger ? ' danger' : '');
+          banner.textContent = alerts.map(function (a) { return a.text; }).join(' • ');
+        } else {
+          banner.className = 'alert-banner';
+          banner.textContent = '';
+        }
+
+        // Olaj
+        var oil = getOilStatus(veh);
+        var oBadge = oil.last ? (oil.remaining <= 0 ? 'b-red' : (oil.remaining <= oil.warn ? 'b-amber' : 'b-green')) : 'b-muted';
+        var oText = oil.last ? (oil.remaining <= 0 ? ('Túlfutás: ' + fmtNum(Math.abs(oil.remaining)) + ' km') : ('Hátra: ' + fmtNum(oil.remaining) + ' km')) : 'Nincs adat';
+        var oBar = oil.last ? (oil.remaining <= 0 ? '#ef4444' : (oil.remaining <= oil.warn ? '#f59e0b' : '#10b981')) : '#64748b';
+        $('card-oil').innerHTML =
+          '<div class="row-between" style="align-items:flex-start;">' +
+            '<div><div class="card-title">1. Olajcsere periódus (' + fmtNum(oil.interval) + ' km)</div>' +
+            '<div class="big-num">' + (oil.last ? fmtNum(oil.targetKm) + ' km' : '—') + '</div>' +
+            '<div class="sub-text mono">Utolsó: ' + (oil.last ? fmtDate(oil.last.date) + ' | ' + fmtNum(oil.lastKm) + ' km' : 'nincs adat — rögzíts egy olajcserét') + '</div></div>' +
+            '<span class="badge ' + oBadge + ' mono">' + oText + '</span></div>' +
+          '<div class="bar-track"><div class="bar-fill" style="width:' + oil.pct + '%;background:' + oBar + ';"></div></div>';
+
+        // Műszaki
+        var st = getSettings();
+        var motDays = getMotDays(veh);
+        var mBadge = motDays === null ? 'b-muted' : (motDays < 0 ? 'b-red' : (motDays <= st.motWarnDays ? 'b-amber' : 'b-green'));
+        var mText = motDays === null ? 'Állítsd be a lejáratot' : (motDays < 0 ? 'Lejárt ' + Math.abs(motDays) + ' napja' : motDays + ' nap (~' + Math.floor(motDays / 30) + ' hó)');
+        var mHtml =
+          '<div class="row-between" style="align-items:flex-start;">' +
+            '<div><div class="card-title">2. Műszaki vizsga</div>' +
+            '<div class="big-num">' + fmtDate(veh.motExpiry) + '</div>' +
+            '<div class="sub-text">' + mText + '</div></div>' +
+            '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;">' +
+              '<span class="badge ' + mBadge + ' mono">' + (motDays === null ? '—' : (motDays < 0 ? 'Lejárt' : motDays + ' nap')) + '</span>' +
+              '<button id="btn-mot-toggle" type="button" class="btn btn-sm">' + (ui.motEditing ? 'Mégse' : 'Módosít') + '</button>' +
+            '</div></div>';
+        if (ui.motEditing) {
+          mHtml += '<div class="row" style="margin-top:10px;"><input id="mot-quick-date" type="date" class="input mono" value="' + esc(veh.motExpiry || '') + '" /><button id="btn-mot-save" type="button" class="btn btn-green btn-sm">Mentés</button><button id="btn-mot-clr" type="button" class="btn btn-red btn-sm">Törlés</button></div>';
+        }
+        $('card-mot').innerHTML = mHtml;
+        $('btn-mot-toggle').addEventListener('click', function () { ui.motEditing = !ui.motEditing; renderHome(); });
+        if ($('btn-mot-save')) $('btn-mot-save').addEventListener('click', function () {
+          veh.motExpiry = $('mot-quick-date').value || '';
+          ui.motEditing = false; saveDB(); renderAll(); checkAndNotify(veh); showToast('Műszaki vizsga mentve');
+        });
+        if ($('btn-mot-clr')) $('btn-mot-clr').addEventListener('click', function () {
+          veh.motExpiry = ''; ui.motEditing = false; saveDB(); renderAll(); showToast('Műszaki dátum törölve', 'warn');
+        });
+
+        // Vezérlés
+        var tim = getTimingStatus(veh);
+        var tBadge = tim.last ? (tim.remaining <= 0 ? 'b-red' : (tim.remaining <= 5000 ? 'b-amber' : 'b-green')) : 'b-muted';
+        var tText = tim.last ? (tim.remaining <= 0 ? ('Túlfutás: ' + fmtNum(Math.abs(tim.remaining)) + ' km') : ('Hátra: ' + fmtNum(tim.remaining) + ' km')) : 'Nincs adat';
+        var tBar = tim.last ? (tim.remaining <= 0 ? '#ef4444' : (tim.remaining <= 5000 ? '#f59e0b' : '#10b981')) : '#64748b';
+        $('card-timing').innerHTML =
+          '<div class="row-between" style="align-items:flex-start;">' +
+            '<div><div class="card-title">3. Vezérlés periódus (' + fmtNum(tim.interval) + ' km)</div>' +
+            '<div class="big-num">' + (tim.last ? fmtNum(tim.targetKm) + ' km' : '—') + '</div>' +
+            '<div class="sub-text mono">Utolsó: ' + (tim.last ? fmtDate(tim.last.date) + ' | ' + fmtNum(tim.lastKm) + ' km' : 'nincs adat') + '</div></div>' +
+            '<span class="badge ' + tBadge + ' mono">' + tText + '</span></div>' +
+          '<div class="bar-track"><div class="bar-fill" style="width:' + tim.pct + '%;background:' + tBar + ';"></div></div>' +
+          '<div style="margin-top:10px;"><button id="btn-timing-open" type="button" class="btn btn-sm btn-block">+ Vezérléscsere rögzítése</button></div>';
+        $('btn-timing-open').addEventListener('click', function () {
+          $('tim-date').value = TODAY; $('tim-km').value = veh.km; $('tim-cost').value = 0; $('tim-note').value = '';
+          openModal('modal-timing');
+        });
+      }
+
+      // ---------- 2. OLAJ ----------
+      function renderOil() {
+        var st = getSettings();
+        $('oil-sub-interval').textContent = fmtNum(st.oilInterval) + ' km-es intervallum';
+        $('oil-badge-interval').textContent = fmtNum(st.oilInterval) + ' km';
+        var list = $('oil-list');
+        var veh = getActiveVehicle();
+        if (!veh) { list.innerHTML = '<div class="empty">Először adj hozzá egy autót a + Autó gombbal.</div>'; return; }
+        if (!$('oil-date').value) $('oil-date').value = TODAY;
+        if (!$('oil-km').value) $('oil-km').value = veh.km;
+
+        var oils = sortDesc(getEntries(veh.id).filter(function (e) { return e.category === 'oil'; }));
+        if (!oils.length) { list.innerHTML = '<div class="empty">Még nincs olajcsere rögzítve.</div>'; return; }
+        list.innerHTML = oils.map(function (item, idx) {
+          var prev = oils[idx + 1] || null;
+          var diff = (item.km != null && prev && prev.km != null) ? (Number(item.km) - Number(prev.km)) : null;
+          return '<div class="list-item">' +
+            '<div class="row-between"><div><span class="badge b-amber">OLAJ</span> <span class="mono sub-text">' + fmtDate(item.date) + '</span></div><button type="button" class="link-btn link-del" data-del-entry="' + item.id + '">Törlés</button></div>' +
+            '<div><strong>' + esc(item.oilType || item.title) + '</strong></div>' +
+            '<div class="sub-text mono">' + (item.km != null ? fmtNum(item.km) + ' km' : 'km nincs') + (diff !== null && diff >= 0 ? ' (+' + fmtNum(diff) + ' km)' : '') + (item.oilFilter ? ' • Szűrő: ' + esc(item.oilFilter) : '') + ' • ' + fmtFt(item.cost || 0) + '</div>' +
+            '<div class="row" style="flex-wrap:wrap;gap:5px;"><span class="badge ' + (item.fuelFilter ? 'b-green' : 'b-muted') + '">Üzemanyag</span><span class="badge ' + (item.airFilter ? 'b-green' : 'b-muted') + '">Levegő</span><span class="badge ' + (item.cabinFilter ? 'b-green' : 'b-muted') + '">Pollen</span></div>' +
+            (item.note ? '<div class="sub-text">' + esc(item.note) + '</div>' : '') + '</div>';
+        }).join('');
+        bindDeleteEntry(list);
+      }
+
+      // ---------- 3. EGYÉB (1 ÉV) ----------
+      function renderOther() {
+        var list = $('other-list');
+        var veh = getActiveVehicle();
+        if (!veh) { list.innerHTML = '<div class="empty">Először adj hozzá egy autót a + Autó gombbal.</div>'; return; }
+        if (!$('other-date').value) $('other-date').value = TODAY;
+
+        var cutoffMs = new Date(TODAY + 'T00:00:00').getTime() - (365 * 86400000);
+        var items = sortDesc(getEntries(veh.id).filter(function (e) {
+          if (e.category === 'oil' || e.category === 'timing') return false;
+          if (!e.date) return true;
+          var ms = new Date(e.date + 'T00:00:00').getTime();
+          return isNaN(ms) || ms >= cutoffMs;
+        }));
+
+        var html = '<div class="card row-between" style="padding:11px 13px;"><span class="sub-text" style="margin:0;">Csak az elmúlt 1 év bejegyzései láthatók. A régebbi tételeket az Adatbázis fülön találod.</span><button id="btn-other-to-db" type="button" class="btn btn-sm">Adatbázis</button></div>';
+        if (!items.length) {
+          html += '<div class="empty">Nincs egyéb bejegyzés az elmúlt 1 évben.</div>';
+          list.innerHTML = html;
+        } else {
+          html += items.map(function (item) {
+            return '<div class="list-item">' +
+              '<div class="row-between"><div><span class="badge b-muted">EGYÉB</span> <span class="mono sub-text">' + fmtDate(item.date) + '</span></div><button type="button" class="link-btn link-del" data-del-entry="' + item.id + '">Törlés</button></div>' +
+              '<div><strong>' + esc(item.title) + '</strong></div>' +
+              '<div class="sub-text mono">' + (item.km != null ? fmtNum(item.km) + ' km' : 'km nincs') + ' • ' + fmtFt(item.cost || 0) + '</div>' +
+              (item.note ? '<div class="sub-text">' + esc(item.note) + '</div>' : '') + '</div>';
+          }).join('');
+          list.innerHTML = html;
+          bindDeleteEntry(list);
+        }
+        var jb = $('btn-other-to-db');
+        if (jb) jb.addEventListener('click', function () { switchTab('db'); });
+      }
+
+      // ---------- 4. ADATBÁZIS (TELJES, JAVÍTOTT) ----------
+      function renderDB() {
+        var veh = getActiveVehicle();
+        var ySel = $('db-year');
+        var sum = $('db-summary');
+        var list = $('db-list');
+        if (!veh) {
+          ySel.innerHTML = '<option value="all">Minden év</option>';
+          sum.innerHTML = '<span>0 találat</span><span>0 Ft</span>';
+          list.innerHTML = '<div class="empty" style="grid-column:1/-1;">Nincs aktív autó.</div>';
+          return;
+        }
+        var entries = getEntries(veh.id);
+        var years = Array.from(new Set(entries.map(function (e) { return String(e.date || '').slice(0, 4); }).filter(function (y) { return y.length === 4; }))).sort().reverse();
+        ySel.innerHTML = '<option value="all">Minden év</option>' + years.map(function (y) {
+          return '<option value="' + y + '"' + (y === ui.dbYear ? ' selected' : '') + '>' + y + '</option>';
+        }).join('');
+        ui.dbYear = ySel.value;
+
+        var q = ui.dbSearch.trim().toLowerCase();
+        var filtered = sortDesc(entries.filter(function (e) {
+          var ey = String(e.date || '').slice(0, 4);
+          if (ui.dbYear !== 'all' && ey !== ui.dbYear) return false;
+          if (ui.dbCat !== 'all') {
+            var ec = (e.category === 'oil' || e.category === 'timing') ? e.category : 'other';
+            if (ec !== ui.dbCat) return false;
+          }
+          if (q) {
+            var hay = [e.title, e.oilType, e.oilFilter, e.note, e.date].join(' ').toLowerCase();
+            if (hay.indexOf(q) === -1) return false;
+          }
+          return true;
+        }));
+        var total = filtered.reduce(function (a, e) { return a + (Number(e.cost) || 0); }, 0);
+        sum.innerHTML = '<span>' + filtered.length + ' találat</span><strong style="color:var(--text);">' + fmtFt(total) + '</strong>';
+        if (!filtered.length) { list.innerHTML = '<div class="empty" style="grid-column:1/-1;">Nincs találat a megadott szűrőkkel.</div>'; return; }
+
+        list.innerHTML = filtered.map(function (item) {
+          var b = item.category === 'oil' ? '<span class="badge b-amber">OLAJ</span>' : (item.category === 'timing' ? '<span class="badge b-alfa">VEZÉRLÉS</span>' : '<span class="badge b-muted">EGYÉB</span>');
+          return '<div class="list-item">' +
+            '<div class="row-between"><div>' + b + ' <span class="mono sub-text">' + fmtDate(item.date) + '</span></div><button type="button" class="link-btn link-del" data-del-entry="' + item.id + '">Törlés</button></div>' +
+            '<div><strong>' + esc(item.title || item.oilType) + '</strong></div>' +
+            '<div class="sub-text mono">' + (item.km != null ? fmtNum(item.km) + ' km' : 'km nincs') + (item.category === 'oil' && item.oilFilter ? ' • Szűrő: ' + esc(item.oilFilter) : '') + ' • ' + fmtFt(item.cost || 0) + '</div>' +
+            (item.note ? '<div class="sub-text">' + esc(item.note) + '</div>' : '') + '</div>';
+        }).join('');
+        bindDeleteEntry(list);
+      }
+
+      // ---------- 5. KÖLTSÉG (TELJES, JAVÍTOTT) ----------
+      function renderCosts() {
+        var veh = getActiveVehicle();
+        var entries = veh ? getEntries(veh.id) : [];
+        var yearSet = new Set([CURRENT_YEAR]);
+        entries.forEach(function (e) { var y = String(e.date || '').slice(0, 4); if (y.length === 4) yearSet.add(y); });
+        var years = Array.from(yearSet).sort().reverse();
+        if (years.indexOf(ui.costYear) === -1) ui.costYear = CURRENT_YEAR;
+
+        $('cost-year').innerHTML = years.map(function (y) {
+          return '<option value="' + y + '"' + (y === ui.costYear ? ' selected' : '') + '>' + y + '</option>';
+        }).join('');
+
+        var ye = entries.filter(function (e) { return String(e.date || '').slice(0, 4) === ui.costYear; });
+        var tot = { oil: 0, timing: 0, other: 0 }, cnt = { oil: 0, timing: 0, other: 0 };
+        ye.forEach(function (e) {
+          var k = (e.category === 'oil' || e.category === 'timing') ? e.category : 'other';
+          tot[k] += Number(e.cost) || 0; cnt[k]++;
+        });
+        var grand = tot.oil + tot.timing + tot.other;
+
+        $('cost-total-card').innerHTML =
+          '<div class="card-title">' + esc(ui.costYear) + '. évi összes költség</div>' +
+          '<div class="big-num" style="font-size:26px;">' + fmtFt(grand) + '</div>' +
+          '<div class="sub-text">' + ye.length + ' bejegyzés ebben az évben</div>';
+
+        var specs = [
+          { k: 'oil', label: 'Olajcserék', b: 'b-amber', c: '#f59e0b' },
+          { k: 'timing', label: 'Vezérléscserék', b: 'b-alfa', c: '#e11d48' },
+          { k: 'other', label: 'Egyéb javítások', b: 'b-green', c: '#10b981' }
+        ];
+        $('cost-cats').innerHTML = specs.map(function (s) {
+          var v = tot[s.k], pct = grand ? Math.round((v / grand) * 100) : 0;
+          return '<div class="card">' +
+            '<div class="row-between"><strong>' + s.label + '</strong><span class="badge ' + s.b + ' mono">' + cnt[s.k] + ' db</span></div>' +
+            '<div class="mono" style="font-size:16px;font-weight:800;margin-top:6px;">' + fmtFt(v) + ' (' + pct + '%)</div>' +
+            '<div class="bar-track"><div class="bar-fill" style="width:' + pct + '%;background:' + s.c + ';"></div></div></div>';
+        }).join('');
+
+        $('cost-archive').innerHTML = '<span class="card-title">Éves összesítő</span>' + years.map(function (y) {
+          var yl = entries.filter(function (e) { return String(e.date || '').slice(0, 4) === y; });
+          var ys = yl.reduce(function (a, e) { return a + (Number(e.cost) || 0); }, 0);
+          var act = y === ui.costYear;
+          return '<button type="button" class="row-between" data-pick-year="' + y + '" style="width:100%;background:var(--input-bg);border:1px solid ' + (act ? 'var(--amber)' : 'var(--border)') + ';border-radius:10px;padding:10px 12px;cursor:pointer;">' +
+            '<strong class="mono">' + y + '</strong><span class="sub-text" style="margin:0;">' + yl.length + ' tétel</span><strong class="mono" style="color:#6ee7b7;">' + fmtFt(ys) + '</strong></button>';
+        }).join('');
+        $('cost-archive').querySelectorAll('[data-pick-year]').forEach(function (b) {
+          b.addEventListener('click', function () { ui.costYear = this.getAttribute('data-pick-year'); renderCosts(); });
+        });
+      }
+
+      // ---------- 6. GARÁZS (TELJES, JAVÍTOTT) ----------
+      function renderGarage() {
+        var list = $('garage-list');
+        if (!db.vehicles.length) {
+          list.innerHTML = '<div class="empty" style="grid-column:1/-1;">Üres a garázs. Kattints a + Új autó gombra!</div>';
+          return;
+        }
+        list.innerHTML = db.vehicles.map(function (v) {
+          var active = v.id === db.activeVehicleId;
+          var count = getEntries(v.id).length;
+          return '<div class="list-item' + (active ? ' active-car' : '') + '" style="cursor:pointer;" data-gar-sel="' + esc(v.id) + '">' +
+            '<div class="row" style="align-items:flex-start;">' +
+              '<img src="' + esc(getEmblemSrc(v)) + '" alt="" style="width:42px;height:42px;border-radius:50%;object-fit:cover;border:1.5px solid var(--border);flex-shrink:0;" />' +
+              '<div style="flex:1;min-width:0;">' +
+                '<div class="row" style="gap:6px;">' + (active ? '<span class="badge b-amber" style="font-size:9px;">AKTÍV</span>' : '') + '<strong>' + esc(v.name) + '</strong></div>' +
+                '<div class="sub-text mono">' + esc(v.engine || '—') + ' | ' + esc(v.plate || '—') + ' | ' + fmtNum(v.km) + ' km</div>' +
+                '<div class="sub-text">' + count + ' bejegyzés' + (v.motExpiry ? ' • Műszaki: ' + fmtDate(v.motExpiry) : '') + '</div>' +
+              '</div>' +
+              '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">' +
+                '<button type="button" class="link-btn link-edit" data-gar-edit="' + esc(v.id) + '">Szerkesztés</button>' +
+                '<button type="button" class="link-btn link-del" data-gar-del="' + esc(v.id) + '">Törlés</button>' +
+              '</div></div></div>';
+        }).join('');
+
+        list.querySelectorAll('[data-gar-sel]').forEach(function (el) {
+          el.addEventListener('click', function () { activateVehicle(this.getAttribute('data-gar-sel')); });
+        });
+        list.querySelectorAll('[data-gar-edit]').forEach(function (el) {
+          el.addEventListener('click', function (ev) { ev.stopPropagation(); openCarModal(this.getAttribute('data-gar-edit')); });
+        });
+        list.querySelectorAll('[data-gar-del]').forEach(function (el) {
+          el.addEventListener('click', function (ev) { ev.stopPropagation(); deleteVehicle(this.getAttribute('data-gar-del')); });
+        });
+      }
+
+      // ---------- 7. BEÁLLÍTÁSOK ----------
+      function renderSettings() {
+        var st = getSettings();
+        $('set-notif-toggle').checked = st.notifEnabled;
+        $('set-emblem-preview').src = getEmblemSrc(getActiveVehicle());
+
+        if (document.activeElement !== $('sync-token')) $('sync-token').value = syncCfg.token;
+        if (document.activeElement !== $('sync-gist')) $('sync-gist').value = syncCfg.gistId;
+        updateSyncIndicators();
+
+        var badge = $('set-notif-badge');
+        var perm = 'unsupported';
+        try { if (typeof Notification !== 'undefined') perm = Notification.permission; } catch (e) {}
+        if (perm === 'granted' && st.notifEnabled) { badge.className = 'badge b-green'; badge.textContent = 'Aktív'; }
+        else if (perm === 'denied') { badge.className = 'badge b-red'; badge.textContent = 'Tiltva'; }
+        else if (perm === 'unsupported') { badge.className = 'badge b-muted'; badge.textContent = 'Csak appban'; }
+        else { badge.className = 'badge b-amber'; badge.textContent = st.notifEnabled ? 'Engedélyre vár' : 'Kikapcsolva'; }
+
+        if (document.activeElement !== $('set-oil-int')) $('set-oil-int').value = st.oilInterval;
+        if (document.activeElement !== $('set-oil-warn')) $('set-oil-warn').value = st.oilWarn;
+        if (document.activeElement !== $('set-timing-int')) $('set-timing-int').value = st.timingInterval;
+        if (document.activeElement !== $('set-mot-warn')) $('set-mot-warn').value = st.motWarnDays;
+      }
+
+      function bindDeleteEntry(container) {
+        container.querySelectorAll('[data-del-entry]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var id = Number(this.getAttribute('data-del-entry'));
+            db.entries = db.entries.filter(function (e) { return e.id !== id; });
+            saveDB(); renderAll(); showToast('Bejegyzés törölve', 'warn');
+          });
+        });
+      }
+
+      function openModal(id) { var el = $(id); if (el) el.classList.add('open'); }
+      function closeModal(id) { var el = $(id); if (el) el.classList.remove('open'); }
+
+      function openCarModal(editId) {
+        var found = editId ? db.vehicles.find(function (v) { return v.id === editId; }) : null;
+        $('modal-car-title').textContent = found ? 'Autó szerkesztése' : 'Új autó felvétele';
+        $('car-id').value = found ? found.id : '';
+        $('car-name').value = found ? found.name : '';
+        $('car-engine').value = found ? (found.engine || '') : '';
+        $('car-plate').value = found ? (found.plate || '') : '';
+        $('car-km').value = found ? (found.km || 0) : 0;
+        $('car-mot').value = found ? (found.motExpiry || '') : '';
+        carModalEmblem = found ? (found.emblem || '') : '';
+        $('car-emblem-preview').src = carModalEmblem || DEFAULT_ICON;
+        openModal('modal-car');
+      }
+
+      function switchTab(tab) {
+        ui.tab = tab;
+        ['home', 'oil', 'other', 'db', 'costs', 'garage', 'settings'].forEach(function (t) {
+          var v = $('view-' + t);
+          if (v) v.classList.toggle('active', t === tab);
+        });
+        document.querySelectorAll('.nav-btn, .side-btn').forEach(function (b) {
+          b.classList.toggle('active', b.getAttribute('data-tab') === tab);
+        });
+        renderAll();
+      }
+
+      function renderAll() {
+        renderHeader();
+        renderHome();
+        renderOil();
+        renderOther();
+        renderDB();
+        renderCosts();
+        renderGarage();
+        renderSettings();
+      }
+
+      function updateKm(newKm) {
+        var veh = getActiveVehicle();
+        if (!veh || isNaN(newKm) || newKm < 0) return;
+        veh.km = Math.round(newKm);
+        saveDB(); renderAll(); checkAndNotify(veh);
+      }
+
+      // ---------- INDÍTÁS ÉS ESEMÉNYEK ----------
+      document.addEventListener('DOMContentLoaded', function () {
+        loadSyncCfg();
+        loadDB();
+        renderAll();
+        if (isSyncConfigured()) cloudSyncNow(true);
+
+        document.querySelectorAll('.nav-btn, .side-btn').forEach(function (b) {
+          b.addEventListener('click', function () { switchTab(this.getAttribute('data-tab')); });
+        });
+
+        $('veh-switcher').addEventListener('click', openVehicleDropdown);
+        $('veh-dropdown-bg').addEventListener('click', function (ev) { if (ev.target === this) closeVehicleDropdown(); });
+        $('btn-header-add-car').addEventListener('click', function () { openCarModal(null); });
+        $('btn-empty-add-car').addEventListener('click', function () { openCarModal(null); });
+        $('btn-garage-add-car').addEventListener('click', function () { openCarModal(null); });
+        $('btn-header-sync').addEventListener('click', function () { cloudSyncNow(false); });
+
+        // Fejléc & Beállítások embléma import
+        $('btn-header-emblem').addEventListener('click', function () { $('file-emblem-header').click(); });
+        $('btn-set-emblem-import').addEventListener('click', function () { $('file-emblem-header').click(); });
+        $('file-emblem-header').addEventListener('change', function () {
+          var f = this.files && this.files[0];
+          this.value = '';
+          fileToEmblemDataURI(f, function (uri) {
+            var v = getActiveVehicle();
+            if (v) v.emblem = uri; else db.settings.customEmblem = uri;
+            saveDB(); renderAll(); showToast('Embléma importálva');
+          });
+        });
+        $('btn-set-emblem-reset').addEventListener('click', function () {
+          var v = getActiveVehicle();
+          if (v && v.emblem) v.emblem = ''; else db.settings.customEmblem = '';
+          saveDB(); renderAll(); showToast('Alapértelmezett embléma visszaállítva', 'warn');
+        });
+
+        $('btn-car-emblem-pick').addEventListener('click', function () { $('file-emblem-car').click(); });
+        $('file-emblem-car').addEventListener('change', function () {
+          var f = this.files && this.files[0];
+          this.value = '';
+          fileToEmblemDataURI(f, function (uri) {
+            carModalEmblem = uri;
+            $('car-emblem-preview').src = uri;
+          });
+        });
+        $('btn-car-emblem-clear').addEventListener('click', function () {
+          carModalEmblem = '';
+          $('car-emblem-preview').src = DEFAULT_ICON;
+        });
+
+        document.querySelectorAll('[data-close]').forEach(function (b) {
+          b.addEventListener('click', function () { closeModal(this.getAttribute('data-close')); });
+        });
+        document.querySelectorAll('.modal-bg').forEach(function (bg) {
+          bg.addEventListener('click', function (ev) { if (ev.target === this) this.classList.remove('open'); });
+        });
+
+        $('btn-odo-save').addEventListener('click', function () {
+          var val = parseInt($('odo-input').value, 10);
+          if (!isNaN(val) && val >= 0) { updateKm(val); showToast('Km frissítve: ' + fmtNum(val) + ' km'); }
+        });
+        document.querySelectorAll('[data-add-km]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var v = getActiveVehicle(); if (!v) return;
+            var d = parseInt(this.getAttribute('data-add-km'), 10) || 0;
+            updateKm(Number(v.km || 0) + d); showToast('+' + fmtNum(d) + ' km');
+          });
+        });
+
+        $('oil-form').addEventListener('submit', function (e) {
+          e.preventDefault();
+          var veh = getActiveVehicle();
+          if (!veh) { openCarModal(null); return; }
+          var km = parseInt($('oil-km').value, 10) || 0;
+          var oilType = $('oil-type').value.trim();
+          db.entries.unshift({
+            id: Date.now(), vehicleId: veh.id, date: $('oil-date').value || TODAY, km: km,
+            title: oilType ? 'Olajcsere (' + oilType + ')' : 'Olajcsere',
+            category: 'oil', oilType: oilType, oilFilter: $('oil-filter').value.trim(),
+            fuelFilter: $('chk-fuel').checked, airFilter: $('chk-air').checked, cabinFilter: $('chk-cabin').checked,
+            cost: parseInt($('oil-cost').value, 10) || 0, note: $('oil-note').value.trim()
+          });
+          if (km > Number(veh.km || 0)) veh.km = km;
+          saveDB();
+          $('oil-form').reset(); $('oil-date').value = TODAY; $('oil-km').value = veh.km;
+          renderAll(); checkAndNotify(veh); showToast('Olajcsere mentve');
+        });
+
+        $('other-form').addEventListener('submit', function (e) {
+          e.preventDefault();
+          var veh = getActiveVehicle();
+          if (!veh) { openCarModal(null); return; }
+          var kmRaw = $('other-km').value.trim();
+          var km = kmRaw === '' ? null : (parseInt(kmRaw, 10) || 0);
+          var dateVal = $('other-date').value || TODAY;
+          db.entries.unshift({
+            id: Date.now(), vehicleId: veh.id, date: dateVal, km: km,
+            title: $('other-title').value.trim(), category: 'other',
+            cost: parseInt($('other-cost').value, 10) || 0, note: $('other-note').value.trim()
+          });
+          if (km !== null && km > Number(veh.km || 0)) veh.km = km;
+          saveDB();
+          $('other-form').reset(); $('other-date').value = TODAY;
+          renderAll();
+          var cutoffMs = new Date(TODAY + 'T00:00:00').getTime() - (365 * 86400000);
+          var ms = new Date(dateVal + 'T00:00:00').getTime();
+          if (!isNaN(ms) && ms < cutoffMs) showToast('Mentve (1 évnél régebbi → Adatbázis fülön látható)', 'warn');
+          else showToast('Bejegyzés mentve');
+        });
+
+        $('timing-form').addEventListener('submit', function (e) {
+          e.preventDefault();
+          var veh = getActiveVehicle(); if (!veh) return;
+          var km = parseInt($('tim-km').value, 10) || 0;
+          db.entries.unshift({
+            id: Date.now(), vehicleId: veh.id, date: $('tim-date').value || TODAY, km: km,
+            title: 'Vezérléscsere', category: 'timing',
+            cost: parseInt($('tim-cost').value, 10) || 0, note: $('tim-note').value.trim()
+          });
+          if (km > Number(veh.km || 0)) veh.km = km;
+          saveDB(); closeModal('modal-timing'); renderAll(); checkAndNotify(veh); showToast('Vezérléscsere mentve');
+        });
+
+        $('car-form').addEventListener('submit', function (e) {
+          e.preventDefault();
+          var editId = $('car-id').value;
+          var data = {
+            name: $('car-name').value.trim(),
+            engine: $('car-engine').value.trim(),
+            plate: $('car-plate').value.trim().toUpperCase(),
+            km: parseInt($('car-km').value, 10) || 0,
+            motExpiry: $('car-mot').value || '',
+            emblem: carModalEmblem
+          };
+          if (editId) {
+            db.vehicles.forEach(function (v) { if (v.id === editId) Object.assign(v, data); });
+            showToast('Autó adatai frissítve');
+          } else {
+            var nc = Object.assign({ id: 'car_' + Date.now() }, data);
+            db.vehicles.push(nc); db.activeVehicleId = nc.id;
+            showToast('Új autó hozzáadva');
+          }
+          saveDB(); closeModal('modal-car'); renderAll();
+        });
+
+        $('db-search').addEventListener('input', function () { ui.dbSearch = this.value; renderDB(); });
+        $('db-year').addEventListener('change', function () { ui.dbYear = this.value; renderDB(); });
+        $('db-cat').addEventListener('change', function () { ui.dbCat = this.value; renderDB(); });
+        $('cost-year').addEventListener('change', function () { ui.costYear = this.value; renderCosts(); });
+
+        // Szinkron események
+        $('sync-token').addEventListener('change', function () { syncCfg.token = this.value.trim(); saveSyncCfg(); updateSyncIndicators(); });
+        $('sync-gist').addEventListener('change', function () { syncCfg.gistId = this.value.trim(); saveSyncCfg(); updateSyncIndicators(); });
+        $('btn-sync-create').addEventListener('click', createNewCloudSync);
+        $('btn-sync-now').addEventListener('click', function () {
+          syncCfg.token = $('sync-token').value.trim();
+          syncCfg.gistId = $('sync-gist').value.trim();
+          saveSyncCfg();
+          cloudSyncNow(false);
+        });
+        $('btn-sync-pair-apply').addEventListener('click', function () { applyPairingCode($('sync-pair-input').value); });
+        $('btn-sync-copy-pair').addEventListener('click', function () {
+          var code = makePairingCode();
+          if (!code) { showToast('Először állítsd be a GitHub szinkront!', 'warn'); return; }
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(code).then(function () { showToast('Párosítási kód vágólapra másolva!'); });
+          } else {
+            prompt('Másold ki ezt a párosítási kódot:', code);
+          }
+        });
+        $('btn-sync-clear').addEventListener('click', function () {
+          syncCfg = { token: '', gistId: '', lastSyncedAt: 0 };
+          saveSyncCfg(); syncState = 'idle'; renderSettings(); showToast('Felhő szinkron leválasztva', 'warn');
+        });
+
+        $('set-notif-toggle').addEventListener('change', function () {
+          db.settings.notifEnabled = this.checked; saveDB(); renderSettings();
+          showToast(this.checked ? 'Értesítések bekapcsolva' : 'Értesítések kikapcsolva', this.checked ? '' : 'warn');
+        });
+        $('btn-notif-req').addEventListener('click', function () {
+          if (typeof Notification === 'undefined') { showToast('A böngésző nem támogatja a rendszerértesítést', 'warn'); return; }
+          Notification.requestPermission().then(function (p) {
+            renderSettings(); showToast(p === 'granted' ? 'Értesítések engedélyezve!' : 'Értesítés nincs engedélyezve', p === 'granted' ? '' : 'warn');
+          });
+        });
+        $('btn-notif-test').addEventListener('click', function () {
+          var alerts = collectAlerts(getActiveVehicle());
+          var msg = alerts.length ? alerts[0].text : 'Teszt értesítés: minden periódus rendben!';
+          showToast(msg, alerts.length ? 'warn' : '');
+          triggerBrowserNotification('Szervizcheck teszt', msg);
+        });
+
+        $('settings-form').addEventListener('submit', function (e) {
+          e.preventDefault();
+          db.settings.oilInterval = parseInt($('set-oil-int').value, 10) || 10000;
+          db.settings.oilWarn = parseInt($('set-oil-warn').value, 10) || 1000;
+          db.settings.timingInterval = parseInt($('set-timing-int').value, 10) || 60000;
+          db.settings.motWarnDays = parseInt($('set-mot-warn').value, 10) || 30;
+          saveDB(); renderAll(); showToast('Csereperiódusok mentve');
+        });
+
+        $('btn-export').addEventListener('click', function () {
+          var blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement('a'); a.href = url; a.download = 'szervizcheck-' + TODAY + '.json'; a.click();
+          URL.revokeObjectURL(url); showToast('JSON export elkészült');
+        });
+        $('btn-import').addEventListener('click', function () { $('file-import').click(); });
+        $('file-import').addEventListener('change', function () {
+          var file = this.files && this.files[0]; if (!file) return;
+          var r = new FileReader();
+          r.onload = function () {
+            try {
+              var parsed = JSON.parse(String(r.result || ''));
+              if (!parsed || !Array.isArray(parsed.vehicles) || !Array.isArray(parsed.entries)) { showToast('Érvénytelen JSON fájl', 'err'); return; }
+              db = normalizeDB(parsed); saveDB(); renderAll(); showToast('Mentés sikeresen betöltve');
+            } catch (e) { showToast('Hiba a fájl beolvasásakor', 'err'); }
+          };
+          r.readAsText(file); this.value = '';
+        });
+
+        $('btn-reset-all').addEventListener('click', function () { openModal('modal-reset'); });
+        $('btn-confirm-reset').addEventListener('click', function () {
+          db = createEmptyDB(); ui.motEditing = false; ui.dbYear = 'all'; ui.dbCat = 'all'; ui.dbSearch = ''; ui.costYear = CURRENT_YEAR;
+          $('db-search').value = ''; $('db-cat').value = 'all';
+          saveDB(); closeModal('modal-reset'); renderAll(); showToast('Minden adat sikeresen nullázva', 'warn');
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

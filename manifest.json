@@ -1,0 +1,17 @@
+{
+  "name": "Szervizcheck – Autós Szerviznyilvántartó",
+  "short_name": "Szervizcheck",
+  "description": "Többjárműves autós szerviznyilvántartó GitHub felhő szinkronnal.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0f1115",
+  "theme_color": "#171b22",
+  "icons": [
+    {
+      "src": "./A0756501-FFE0-4A5C-B9F4-1A6CCD304E77.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

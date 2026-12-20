@@ -1,0 +1,21 @@
+# Személyes adatok és privát szinkron tokenek (SOHA ne kerüljenek GitHubra!)
+szervizcheck_data.json
+szervizcheck_sync.json
+*.json.bak
+
+# Nagy bináris telepítők és parancsikonok (a telepítő GitHub Releases alá kerül)
+*.exe
+*.zip
+*.lnk
+
+# Eredeti munka HTML fájl (a GitHub Pages belépési pont az index.html)
+SzervizCheck_-_Autos_Szerviznyilvantarto.html
+
+# Python / PyInstaller
+__pycache__/
+*.py[cod]
+build/
+dist/
+*.spec
+.venv/
+venv/
