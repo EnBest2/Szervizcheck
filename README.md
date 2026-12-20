@@ -14,10 +14,14 @@ Modern, sötét műhely-tematikájú többjárműves szerviznyilvántartó alkal
 ## Használat
 
 ### 1. Web / Mobil (GitHub Pages)
-Nyisd meg a GitHub Pages linket telefonon vagy böngészőben, majd mobilon a **Hozzáadás a kezdőképernyőhöz** opcióval appként is kirakhatod.
+👉 **Élő webes/mobilos app:** [https://enbest2.github.io/Szervizcheck/](https://enbest2.github.io/Szervizcheck/)
+
+Nyisd meg telefonon vagy böngészőben, és mobilon a **Hozzáadás a kezdőképernyőhöz** opcióval appként is kirakhatod.
 
 ### 2. Windows Asztali App (Telepítővel)
-Töltsd le a legfrissebb `Szervizcheck_Telepito.exe` fájlt a **Releases** oldalról, vagy indítsd forráskódból:
+👉 **Letöltés (Windows telepítő):** [Szervizcheck_Telepito.exe – Legfrissebb Release](https://github.com/EnBest2/Szervizcheck/releases/latest)
+
+Vagy indítsd forráskódból:
 
 ```bash
 pip install -r requirements.txt
