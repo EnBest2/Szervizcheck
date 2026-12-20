@@ -577,7 +577,7 @@
                 <span class="card-title">GitHub Felhő Szinkron (PC ↔ Mobil)</span>
                 <span id="set-sync-badge" class="badge b-muted">Nincs beállítva</span>
               </div>
-              <div class="sub-text">Privát GitHub Gist alapú valós idejű adatszinkron. Illeszd be a PC-s appból kimásolt párosítási kódot, vagy hozz létre új szinkront a GitHub tokeneddel!</div>
+              <div class="sub-text">Privát GitHub Gist alapú valós idejű adatszinkron. Másik gépen vagy mobilon elég beilleszteni a párosítási kódot, VAGY csak a GitHub tokent — a meglévő felhőt automatikusan megtalálja!</div>
               <div>
                 <label class="lbl" for="sync-pair-input">Párosítási kód beillesztése (1 lépéses összekötés)</label>
                 <div class="row">
@@ -588,15 +588,15 @@
               <div class="grid-2">
                 <div>
                   <label class="lbl" for="sync-token">GitHub Token (gist jog)</label>
-                  <input id="sync-token" type="password" class="input mono" placeholder="ghp_..." />
+                  <input id="sync-token" type="password" class="input mono" placeholder="ghp_... vagy gho_..." />
                 </div>
                 <div>
-                  <label class="lbl" for="sync-gist">Privát Gist ID</label>
-                  <input id="sync-gist" type="text" class="input mono" placeholder="automatikus" />
+                  <label class="lbl" for="sync-gist">Privát Gist ID (opcionális)</label>
+                  <input id="sync-gist" type="text" class="input mono" placeholder="automatikusan megkeresi" />
                 </div>
               </div>
               <div class="grid-2">
-                <button id="btn-sync-create" type="button" class="btn btn-amber btn-sm">Új szinkron létrehozása</button>
+                <button id="btn-sync-create" type="button" class="btn btn-amber btn-sm">Csatlakozás / Keresés</button>
                 <button id="btn-sync-now" type="button" class="btn btn-green btn-sm">Szinkronizálás most</button>
               </div>
               <div class="grid-2">
@@ -765,8 +765,11 @@
       };
 
       var db = null;
-      var syncCfg = { token: '', gistId: '', lastSyncedAt: 0 };
+      var syncCfg = { token: '', gistId: '', lastSyncedAt: 0, lastGistVersion: '', localDirty: false };
       var syncState = 'idle'; // idle | ok | busy | err
+      var syncInFlight = false;
+      var syncPendingPush = false;
+      var lastAutoSyncAt = 0;
       var pushTimer = null;
       var carModalEmblem = '';
 
@@ -825,6 +828,8 @@
             syncCfg.token = String(p.token || '').trim();
             syncCfg.gistId = String(p.gistId || '').trim();
             syncCfg.lastSyncedAt = Number(p.lastSyncedAt) || 0;
+            syncCfg.lastGistVersion = String(p.lastGistVersion || '').trim();
+            syncCfg.localDirty = !!p.localDirty;
           }
         } catch (e) {}
       }
@@ -854,8 +859,12 @@
       function saveDB(triggerCloud) {
         db.updatedAt = Date.now();
         saveLocalOnly();
-        if (triggerCloud !== false && isSyncConfigured()) {
-          scheduleCloudPush();
+        if (triggerCloud !== false) {
+          syncCfg.localDirty = true;
+          saveSyncCfg();
+          if (isSyncConfigured()) {
+            scheduleCloudPush();
+          }
         }
       }
 
@@ -971,85 +980,224 @@
         pushTimer = setTimeout(function () { cloudPush(true); }, 700);
       }
 
-      function githubHeaders(token) {
-        return {
+      function githubHeaders(token, hasBody) {
+        var h = {
           'Authorization': 'Bearer ' + token,
-          'Accept': 'application/vnd.github+json',
-          'Content-Type': 'application/json'
+          'Accept': 'application/vnd.github+json'
         };
+        if (hasBody) h['Content-Type'] = 'application/json';
+        return h;
+      }
+
+      function extractGistVersion(gist) {
+        if (gist && Array.isArray(gist.history) && gist.history.length && gist.history[0].version) {
+          return String(gist.history[0].version);
+        }
+        return (gist && gist.updated_at) ? String(gist.updated_at) : '';
+      }
+
+      function dbSummaryText(d) {
+        var vc = (d && Array.isArray(d.vehicles)) ? d.vehicles.length : 0;
+        var ec = (d && Array.isArray(d.entries)) ? d.entries.length : 0;
+        return vc + ' jármű, ' + ec + ' bejegyzés';
       }
 
       async function cloudPush(silent) {
         if (!isSyncConfigured()) return false;
+        if (syncInFlight) { syncPendingPush = true; return false; }
+        syncInFlight = true;
         syncState = 'busy'; updateSyncIndicators();
         try {
           var body = { files: {} };
           body.files[GIST_FILENAME] = { content: JSON.stringify(db, null, 2) };
           var res = await fetch('https://api.github.com/gists/' + encodeURIComponent(syncCfg.gistId), {
             method: 'PATCH',
-            headers: githubHeaders(syncCfg.token),
+            cache: 'no-store',
+            headers: githubHeaders(syncCfg.token, true),
             body: JSON.stringify(body)
           });
+          if (res.status === 404) {
+            var recovered = await findExistingGistByToken(syncCfg.token);
+            if (recovered && recovered.id) {
+              syncCfg.gistId = recovered.id;
+              syncCfg.lastGistVersion = '';
+              saveSyncCfg();
+              renderSettings();
+              res = await fetch('https://api.github.com/gists/' + encodeURIComponent(syncCfg.gistId), {
+                method: 'PATCH',
+                cache: 'no-store',
+                headers: githubHeaders(syncCfg.token, true),
+                body: JSON.stringify(body)
+              });
+            }
+          }
           if (!res.ok) throw new Error('HTTP ' + res.status);
+          var gist = await res.json();
+          syncCfg.lastGistVersion = extractGistVersion(gist) || syncCfg.lastGistVersion;
+          syncCfg.localDirty = false;
           syncCfg.lastSyncedAt = Date.now();
           saveSyncCfg();
           syncState = 'ok'; updateSyncIndicators();
-          if (!silent) showToast('Feltöltve a GitHub felhőbe!');
+          if (!silent) showToast('Feltöltve a felhőbe (' + dbSummaryText(db) + ')!');
           return true;
         } catch (e) {
           syncState = 'err'; updateSyncIndicators();
           if (!silent) showToast('Felhő mentési hiba (' + e.message + ')', 'err');
           return false;
+        } finally {
+          syncInFlight = false;
+          if (syncPendingPush && isSyncConfigured()) {
+            syncPendingPush = false;
+            setTimeout(function () { cloudPush(true); }, 300);
+          }
         }
       }
 
+      async function findExistingGistByToken(tok) {
+        var res = await fetch('https://api.github.com/gists?per_page=100&t=' + Date.now(), {
+          method: 'GET',
+          cache: 'no-store',
+          headers: githubHeaders(tok, false)
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        var list = await res.json();
+        if (!Array.isArray(list)) return null;
+        var matches = list.filter(function (g) {
+          return g && !g.public && g.files && g.files[GIST_FILENAME];
+        });
+        if (!matches.length) return null;
+        matches.sort(function (a, b) {
+          return String(b.updated_at || '').localeCompare(String(a.updated_at || ''));
+        });
+        return matches[0];
+      }
+
       async function cloudSyncNow(silent) {
-        if (!isSyncConfigured()) {
-          if (!silent) { switchTab('settings'); showToast('Állítsd be a GitHub szinkront!', 'warn'); }
+        if (!syncCfg.token) {
+          if (!silent) { switchTab('settings'); showToast('Állítsd be a GitHub tokent vagy párosítási kódot!', 'warn'); }
           return;
         }
+        if (!syncCfg.gistId) {
+          return await createNewCloudSync(silent);
+        }
+        if (syncInFlight) return;
+        syncInFlight = true;
         syncState = 'busy'; updateSyncIndicators();
         try {
           var res = await fetch('https://api.github.com/gists/' + encodeURIComponent(syncCfg.gistId) + '?t=' + Date.now(), {
             method: 'GET',
-            headers: githubHeaders(syncCfg.token)
+            cache: 'no-store',
+            headers: githubHeaders(syncCfg.token, false)
           });
+          if (res.status === 404) {
+            // Régi vagy törölt Gist ID esetén automatikusan megkeressük a fiók élő szinkron Gistjét!
+            var recovered = await findExistingGistByToken(syncCfg.token);
+            if (recovered && recovered.id) {
+              syncCfg.gistId = recovered.id;
+              syncCfg.lastGistVersion = '';
+              saveSyncCfg();
+              renderSettings();
+              res = await fetch('https://api.github.com/gists/' + encodeURIComponent(syncCfg.gistId) + '?t=' + Date.now(), {
+                method: 'GET',
+                cache: 'no-store',
+                headers: githubHeaders(syncCfg.token, false)
+              });
+            }
+          }
           if (!res.ok) throw new Error('HTTP ' + res.status);
           var gist = await res.json();
+          var remoteVersion = extractGistVersion(gist);
           var fileObj = gist.files && gist.files[GIST_FILENAME];
           var remote = null;
-          if (fileObj && fileObj.content) {
-            try { remote = normalizeDB(JSON.parse(fileObj.content)); } catch (e) {}
+          if (fileObj) {
+            var contentStr = fileObj.content || '';
+            if (fileObj.truncated && fileObj.raw_url) {
+              var rawRes = await fetch(fileObj.raw_url, { method: 'GET', cache: 'no-store' });
+              if (rawRes.ok) contentStr = await rawRes.text();
+            }
+            if (contentStr) {
+              try { remote = normalizeDB(JSON.parse(contentStr)); } catch (e) {}
+            }
           }
-          var localEmpty = db.vehicles.length === 0 && db.entries.length === 0;
-          var remoteHasData = remote && (remote.vehicles.length > 0 || remote.entries.length > 0 || remote.updatedAt > 0);
 
+          var localEmpty = db.vehicles.length === 0 && db.entries.length === 0;
+          var remoteHasData = !!(remote && (remote.vehicles.length > 0 || remote.entries.length > 0 || remote.updatedAt > 0));
           var localUpd = Number(db.updatedAt) || 0;
-          if (remote && (remote.updatedAt > localUpd || (localUpd === 0 && localEmpty && remoteHasData))) {
+          var remoteUpd = remote ? (Number(remote.updatedAt) || 0) : 0;
+          var remoteChanged = !!(remoteVersion && remoteVersion !== syncCfg.lastGistVersion);
+
+          var shouldPull = false;
+          var shouldPush = false;
+
+          if (remote && remoteChanged && !syncCfg.localDirty) {
+            shouldPull = true;
+          } else if (remote && localEmpty && localUpd === 0 && remoteHasData) {
+            shouldPull = true;
+          } else if (syncCfg.localDirty && (!syncCfg.lastGistVersion || !remoteChanged)) {
+            shouldPush = true;
+          } else if (remote && remoteUpd > localUpd) {
+            shouldPull = true;
+          } else if (localUpd > remoteUpd || (!remote && !localEmpty)) {
+            shouldPush = true;
+          }
+
+          if (shouldPull) {
             db = remote;
             saveLocalOnly();
+            syncCfg.lastGistVersion = remoteVersion;
+            syncCfg.localDirty = false;
             syncCfg.lastSyncedAt = Date.now();
             saveSyncCfg();
             syncState = 'ok';
             renderAll();
-            if (!silent) showToast('Frissítve a GitHub felhőből!');
-          } else if (localUpd > (remote ? remote.updatedAt : 0) || (!remote && !localEmpty)) {
+            showToast('Frissítve a felhőből (' + dbSummaryText(db) + ')!');
+          } else if (shouldPush) {
+            syncInFlight = false;
             await cloudPush(silent);
+            return;
           } else {
+            if (remoteVersion) syncCfg.lastGistVersion = remoteVersion;
+            syncCfg.localDirty = false;
+            syncCfg.lastSyncedAt = Date.now();
+            saveSyncCfg();
             syncState = 'ok'; updateSyncIndicators();
-            if (!silent) showToast('Minden adat naprakész!');
+            if (!silent) showToast('Minden adat naprakész (' + dbSummaryText(db) + ')');
           }
         } catch (e) {
           syncState = 'err'; updateSyncIndicators();
           if (!silent) showToast('Szinkronizálási hiba (' + e.message + ')', 'err');
+        } finally {
+          syncInFlight = false;
+          if (syncPendingPush && isSyncConfigured()) {
+            syncPendingPush = false;
+            setTimeout(function () { cloudPush(true); }, 300);
+          }
         }
       }
 
-      async function createNewCloudSync() {
-        var tok = ($('sync-token').value || '').trim();
-        if (!tok) { showToast('Add meg a GitHub tokent (gist joggal)!', 'warn'); $('sync-token').focus(); return; }
+      async function createNewCloudSync(silent) {
+        var tok = ($('sync-token').value || syncCfg.token || '').trim();
+        if (!tok) {
+          if (!silent) { showToast('Add meg a GitHub tokent (gist joggal)!', 'warn'); $('sync-token').focus(); }
+          return;
+        }
+        if (syncInFlight) return;
+        syncInFlight = true;
         syncState = 'busy'; updateSyncIndicators();
         try {
+          // 1. Először megkeressük, létezik-e már Szervizcheck privát Gist a fiókban!
+          var existing = await findExistingGistByToken(tok);
+          if (existing && existing.id) {
+            syncCfg.token = tok;
+            syncCfg.gistId = existing.id;
+            syncCfg.lastGistVersion = '';
+            saveSyncCfg();
+            syncInFlight = false;
+            renderSettings();
+            await cloudSyncNow(false);
+            return;
+          }
+          // 2. Ha még nincs egyetlen szinkron Gist sem, létrehozunk egyet!
           db.updatedAt = db.updatedAt || Date.now();
           var body = {
             description: 'Szervizcheck – privát felhő adatszinkron (PC ↔ Mobil)',
@@ -1059,13 +1207,16 @@
           body.files[GIST_FILENAME] = { content: JSON.stringify(db, null, 2) };
           var res = await fetch('https://api.github.com/gists', {
             method: 'POST',
-            headers: githubHeaders(tok),
+            cache: 'no-store',
+            headers: githubHeaders(tok, true),
             body: JSON.stringify(body)
           });
           if (!res.ok) throw new Error('HTTP ' + res.status);
           var gist = await res.json();
           syncCfg.token = tok;
           syncCfg.gistId = gist.id;
+          syncCfg.lastGistVersion = extractGistVersion(gist);
+          syncCfg.localDirty = false;
           syncCfg.lastSyncedAt = Date.now();
           saveSyncCfg();
           saveLocalOnly();
@@ -1074,7 +1225,9 @@
           showToast('Privát felhő szinkron létrehozva!');
         } catch (e) {
           syncState = 'err'; updateSyncIndicators();
-          showToast('Nem sikerült létrehozni (' + e.message + ')', 'err');
+          if (!silent) showToast('Csatlakozási hiba (' + e.message + ')', 'err');
+        } finally {
+          syncInFlight = false;
         }
       }
 
@@ -1093,6 +1246,8 @@
           if (!obj.t || !obj.g) throw new Error('hiányos');
           syncCfg.token = String(obj.t).trim();
           syncCfg.gistId = String(obj.g).trim();
+          syncCfg.lastGistVersion = '';
+          syncCfg.localDirty = false;
           saveSyncCfg();
           $('sync-pair-input').value = '';
           renderSettings();
@@ -1100,6 +1255,14 @@
         } catch (e) {
           showToast('Hibás párosítási kód', 'err');
         }
+      }
+
+      function triggerAutoSync() {
+        if (!isSyncConfigured() || syncInFlight) return;
+        var now = Date.now();
+        if (now - lastAutoSyncAt < 3000) return;
+        lastAutoSyncAt = now;
+        cloudSyncNow(true);
       }
 
       // ---------- ÁLLAPOT SZÁMÍTÁSOK ----------
@@ -1639,7 +1802,14 @@
         loadSyncCfg();
         loadDB();
         renderAll();
-        if (isSyncConfigured()) cloudSyncNow(true);
+        if (isSyncConfigured()) triggerAutoSync();
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'visible') triggerAutoSync();
+        });
+        window.addEventListener('focus', triggerAutoSync);
+        setInterval(function () {
+          if (document.visibilityState === 'visible') triggerAutoSync();
+        }, 15000);
 
         document.querySelectorAll('.nav-btn, .side-btn').forEach(function (b) {
           b.addEventListener('click', function () { switchTab(this.getAttribute('data-tab')); });
@@ -1786,11 +1956,18 @@
 
         // Szinkron események
         $('sync-token').addEventListener('change', function () { syncCfg.token = this.value.trim(); saveSyncCfg(); updateSyncIndicators(); });
-        $('sync-gist').addEventListener('change', function () { syncCfg.gistId = this.value.trim(); saveSyncCfg(); updateSyncIndicators(); });
-        $('btn-sync-create').addEventListener('click', createNewCloudSync);
+        $('sync-gist').addEventListener('change', function () {
+          var nv = this.value.trim();
+          if (nv !== syncCfg.gistId) { syncCfg.gistId = nv; syncCfg.lastGistVersion = ''; }
+          saveSyncCfg(); updateSyncIndicators();
+        });
+        $('btn-sync-create').addEventListener('click', function () { createNewCloudSync(false); });
         $('btn-sync-now').addEventListener('click', function () {
-          syncCfg.token = $('sync-token').value.trim();
-          syncCfg.gistId = $('sync-gist').value.trim();
+          var newTok = $('sync-token').value.trim();
+          var newGid = $('sync-gist').value.trim();
+          if (newGid !== syncCfg.gistId) { syncCfg.lastGistVersion = ''; }
+          syncCfg.token = newTok;
+          syncCfg.gistId = newGid;
           saveSyncCfg();
           cloudSyncNow(false);
         });
@@ -1805,7 +1982,7 @@
           }
         });
         $('btn-sync-clear').addEventListener('click', function () {
-          syncCfg = { token: '', gistId: '', lastSyncedAt: 0 };
+          syncCfg = { token: '', gistId: '', lastSyncedAt: 0, lastGistVersion: '', localDirty: false };
           saveSyncCfg(); syncState = 'idle'; renderSettings(); showToast('Felhő szinkron leválasztva', 'warn');
         });
 

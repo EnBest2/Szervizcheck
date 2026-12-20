@@ -79,7 +79,7 @@ from PySide6.QtWidgets import (
 # ==============================================================================
 
 APP_NAME = "Szervizcheck"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
 APP_TITLE = "Szervizcheck – Autós Szerviznyilvántartó"
 
 if getattr(sys, "frozen", False):
@@ -282,7 +282,7 @@ def decode_pairing_code(raw: str) -> Optional[Dict[str, str]]:
 
 
 class CloudSyncWorker(QThread):
-    """Háttérszálon futó GitHub Gist felhő szinkron (nem fagyasztja meg az ablakot)."""
+    """Háttérszálon futó GitHub Gist felhő szinkron (automatikus Gist-kereséssel és verziókövetéssel)."""
 
     finished_sync = Signal(dict)
 
@@ -293,6 +293,8 @@ class CloudSyncWorker(QThread):
         gist_id: str,
         db_snapshot: Dict[str, Any],
         silent: bool = False,
+        last_gist_version: str = "",
+        local_dirty: bool = False,
         api_base: str = "https://api.github.com",
         parent: Optional[QWidget] = None,
     ):
@@ -302,25 +304,62 @@ class CloudSyncWorker(QThread):
         self.gist_id = (gist_id or "").strip()
         self.db_snapshot = copy.deepcopy(db_snapshot)
         self.silent = silent
+        self.last_gist_version = (last_gist_version or "").strip()
+        self.local_dirty = bool(local_dirty)
         self.api_base = api_base.rstrip("/")
 
-    def _headers(self) -> Dict[str, str]:
-        return {
+    def _headers(self, has_body: bool = False) -> Dict[str, str]:
+        h = {
             "Authorization": f"Bearer {self.token}",
             "Accept": "application/vnd.github+json",
-            "Content-Type": "application/json",
             "User-Agent": f"Szervizcheck-Desktop/{APP_VERSION}",
         }
+        if has_body:
+            h["Content-Type"] = "application/json"
+        return h
 
-    def _request_json(self, method: str, url: str, body_obj: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-        data = json.dumps(body_obj, ensure_ascii=False).encode("utf-8") if body_obj is not None else None
-        req = urllib.request.Request(url, data=data, headers=self._headers(), method=method)
+    def _request_json(self, method: str, url: str, body_obj: Optional[Dict[str, Any]] = None) -> Any:
+        has_body = body_obj is not None
+        data = json.dumps(body_obj, ensure_ascii=False).encode("utf-8") if has_body else None
+        req = urllib.request.Request(url, data=data, headers=self._headers(has_body=has_body), method=method)
         ctx = ssl.create_default_context() if url.lower().startswith("https://") else None
         with urllib.request.urlopen(req, timeout=20, context=ctx) as resp:
             raw = resp.read().decode("utf-8")
             return json.loads(raw) if raw else {}
 
-    def _push_gist(self, gid: str) -> None:
+    @staticmethod
+    def _extract_gist_version(gist: Any) -> str:
+        if isinstance(gist, dict):
+            hist = gist.get("history")
+            if isinstance(hist, list) and hist and isinstance(hist[0], dict) and hist[0].get("version"):
+                return str(hist[0]["version"])
+            if gist.get("updated_at"):
+                return str(gist["updated_at"])
+        return ""
+
+    @staticmethod
+    def _db_summary(d: Optional[Dict[str, Any]]) -> str:
+        vc = len(d.get("vehicles") or []) if isinstance(d, dict) else 0
+        ec = len(d.get("entries") or []) if isinstance(d, dict) else 0
+        return f"{vc} jármű, {ec} bejegyzés"
+
+    def _find_existing_gist(self) -> Optional[Dict[str, Any]]:
+        gists = self._request_json("GET", f"{self.api_base}/gists?per_page=100&t={int(time.time() * 1000)}")
+        if not isinstance(gists, list):
+            return None
+        matches = [
+            g for g in gists
+            if isinstance(g, dict)
+            and not g.get("public")
+            and isinstance(g.get("files"), dict)
+            and GIST_FILENAME in g["files"]
+        ]
+        if not matches:
+            return None
+        matches.sort(key=lambda g: str(g.get("updated_at") or ""), reverse=True)
+        return matches[0]
+
+    def _push_gist(self, gid: str) -> Dict[str, Any]:
         payload = {
             "files": {
                 GIST_FILENAME: {
@@ -328,7 +367,84 @@ class CloudSyncWorker(QThread):
                 }
             }
         }
-        self._request_json("PATCH", f"{self.api_base}/gists/{gid}", payload)
+        return self._request_json("PATCH", f"{self.api_base}/gists/{gid}", payload)
+
+    def _get_gist_with_recovery(self, gid: str) -> tuple[str, Dict[str, Any]]:
+        try:
+            g = self._request_json("GET", f"{self.api_base}/gists/{gid}?t={int(time.time() * 1000)}")
+            return gid, g
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                found = self._find_existing_gist()
+                if found and found.get("id"):
+                    new_gid = str(found["id"]).strip()
+                    self.last_gist_version = ""
+                    g = self._request_json("GET", f"{self.api_base}/gists/{new_gid}?t={int(time.time() * 1000)}")
+                    return new_gid, g
+            raise
+
+    def _sync_against_gist(self, gid: str, res: Dict[str, Any]) -> None:
+        gid, gist = self._get_gist_with_recovery(gid)
+        res["gistId"] = gid
+        remote_version = self._extract_gist_version(gist)
+        files = gist.get("files") if isinstance(gist.get("files"), dict) else {}
+        fobj = files.get(GIST_FILENAME) if isinstance(files, dict) else None
+        remote_db: Optional[Dict[str, Any]] = None
+        if isinstance(fobj, dict):
+            content = fobj.get("content")
+            if fobj.get("truncated") and fobj.get("raw_url"):
+                req = urllib.request.Request(fobj["raw_url"], headers=self._headers(has_body=False), method="GET")
+                ctx = ssl.create_default_context() if str(fobj["raw_url"]).lower().startswith("https://") else None
+                with urllib.request.urlopen(req, timeout=20, context=ctx) as rr:
+                    content = rr.read().decode("utf-8")
+            if content:
+                try:
+                    remote_db = normalize_db(json.loads(content))
+                except Exception:
+                    remote_db = None
+
+        local_empty = len(self.db_snapshot.get("vehicles") or []) == 0 and len(self.db_snapshot.get("entries") or []) == 0
+        local_upd = int(self.db_snapshot.get("updatedAt") or 0)
+        remote_has = bool(
+            remote_db
+            and (
+                len(remote_db.get("vehicles") or []) > 0
+                or len(remote_db.get("entries") or []) > 0
+                or int(remote_db.get("updatedAt") or 0) > 0
+            )
+        )
+        remote_upd = int(remote_db.get("updatedAt") or 0) if remote_db else 0
+        remote_changed = bool(remote_version and remote_version != self.last_gist_version)
+
+        should_pull = False
+        should_push = False
+        if remote_db and remote_changed and not self.local_dirty:
+            should_pull = True
+        elif remote_db and local_empty and local_upd == 0 and remote_has:
+            should_pull = True
+        elif self.local_dirty and (not self.last_gist_version or not remote_changed):
+            should_push = True
+        elif remote_db and remote_upd > local_upd:
+            should_pull = True
+        elif local_upd > remote_upd or (remote_db is None and not local_empty):
+            should_push = True
+
+        if should_pull and remote_db is not None:
+            res["ok"] = True
+            res["pulled"] = True
+            res["remoteDb"] = remote_db
+            res["gistVersion"] = remote_version
+            res["message"] = f"Frissítve a felhőből ({self._db_summary(remote_db)})!"
+        elif should_push:
+            pushed_gist = self._push_gist(gid)
+            res["ok"] = True
+            res["pushed"] = True
+            res["gistVersion"] = self._extract_gist_version(pushed_gist) or remote_version
+            res["message"] = f"Feltöltve a felhőbe ({self._db_summary(self.db_snapshot)})!"
+        else:
+            res["ok"] = True
+            res["gistVersion"] = remote_version or self.last_gist_version
+            res["message"] = f"Minden adat naprakész ({self._db_summary(self.db_snapshot)})"
 
     def run(self) -> None:
         res: Dict[str, Any] = {
@@ -337,82 +453,70 @@ class CloudSyncWorker(QThread):
             "silent": self.silent,
             "token": self.token,
             "gistId": self.gist_id,
+            "gistVersion": self.last_gist_version,
             "remoteDb": None,
             "pulled": False,
             "pushed": False,
             "message": "",
         }
         try:
-            if self.action == "create":
-                if not self.db_snapshot.get("updatedAt"):
-                    self.db_snapshot["updatedAt"] = int(time.time() * 1000)
-                body = {
-                    "description": "Szervizcheck – privát felhő adatszinkron (PC ↔ Mobil)",
-                    "public": False,
-                    "files": {
-                        GIST_FILENAME: {
-                            "content": json.dumps(self.db_snapshot, ensure_ascii=False, indent=2),
-                        }
-                    },
-                }
-                gist = self._request_json("POST", f"{self.api_base}/gists", body)
-                res["gistId"] = str(gist.get("id") or "").strip()
-                if not res["gistId"]:
-                    raise RuntimeError("Hiányzó Gist azonosító a válaszból")
-                res["ok"] = True
-                res["pushed"] = True
-                res["remoteDb"] = self.db_snapshot
-                res["message"] = "Privát felhő szinkron létrehozva!"
-
-            elif self.action == "push":
-                self._push_gist(self.gist_id)
-                res["ok"] = True
-                res["pushed"] = True
-                res["message"] = "Feltöltve a GitHub felhőbe!"
-
-            elif self.action == "sync":
-                gist = self._request_json("GET", f"{self.api_base}/gists/{self.gist_id}?t={int(time.time() * 1000)}")
-                files = gist.get("files") if isinstance(gist.get("files"), dict) else {}
-                fobj = files.get(GIST_FILENAME) if isinstance(files, dict) else None
-                remote_db: Optional[Dict[str, Any]] = None
-                if isinstance(fobj, dict):
-                    content = fobj.get("content")
-                    if fobj.get("truncated") and fobj.get("raw_url"):
-                        req = urllib.request.Request(fobj["raw_url"], headers=self._headers(), method="GET")
-                        ctx = ssl.create_default_context() if str(fobj["raw_url"]).lower().startswith("https://") else None
-                        with urllib.request.urlopen(req, timeout=20, context=ctx) as rr:
-                            content = rr.read().decode("utf-8")
-                    if content:
-                        try:
-                            remote_db = normalize_db(json.loads(content))
-                        except Exception:
-                            remote_db = None
-
-                local_empty = len(self.db_snapshot.get("vehicles") or []) == 0 and len(self.db_snapshot.get("entries") or []) == 0
-                local_upd = int(self.db_snapshot.get("updatedAt") or 0)
-                remote_has = bool(
-                    remote_db
-                    and (
-                        len(remote_db.get("vehicles") or []) > 0
-                        or len(remote_db.get("entries") or []) > 0
-                        or int(remote_db.get("updatedAt") or 0) > 0
-                    )
-                )
-                remote_upd = int(remote_db.get("updatedAt") or 0) if remote_db else 0
-
-                if remote_db and (remote_upd > local_upd or (local_upd == 0 and local_empty and remote_has)):
-                    res["ok"] = True
-                    res["pulled"] = True
-                    res["remoteDb"] = remote_db
-                    res["message"] = "Frissítve a GitHub felhőből!"
-                elif local_upd > remote_upd or (remote_db is None and not local_empty):
-                    self._push_gist(self.gist_id)
+            if self.action in ("create", "connect"):
+                # 1. Először megnézzük, létezik-e már Szervizcheck privát Gist a fiókban!
+                existing = self._find_existing_gist()
+                if existing and existing.get("id"):
+                    self.gist_id = str(existing["id"]).strip()
+                    self.last_gist_version = ""
+                    self._sync_against_gist(self.gist_id, res)
+                else:
+                    if not self.db_snapshot.get("updatedAt"):
+                        self.db_snapshot["updatedAt"] = int(time.time() * 1000)
+                    body = {
+                        "description": "Szervizcheck – privát felhő adatszinkron (PC ↔ Mobil)",
+                        "public": False,
+                        "files": {
+                            GIST_FILENAME: {
+                                "content": json.dumps(self.db_snapshot, ensure_ascii=False, indent=2),
+                            }
+                        },
+                    }
+                    gist = self._request_json("POST", f"{self.api_base}/gists", body)
+                    res["gistId"] = str(gist.get("id") or "").strip()
+                    if not res["gistId"]:
+                        raise RuntimeError("Hiányzó Gist azonosító a válaszból")
                     res["ok"] = True
                     res["pushed"] = True
-                    res["message"] = "Feltöltve a GitHub felhőbe!"
-                else:
-                    res["ok"] = True
-                    res["message"] = "Minden adat naprakész!"
+                    res["gistVersion"] = self._extract_gist_version(gist)
+                    res["remoteDb"] = self.db_snapshot
+                    res["message"] = "Privát felhő szinkron létrehozva!"
+
+            elif self.action == "push":
+                try:
+                    pushed_gist = self._push_gist(self.gist_id)
+                except urllib.error.HTTPError as e:
+                    if e.code == 404:
+                        found = self._find_existing_gist()
+                        if found and found.get("id"):
+                            self.gist_id = str(found["id"]).strip()
+                            res["gistId"] = self.gist_id
+                            pushed_gist = self._push_gist(self.gist_id)
+                        else:
+                            raise
+                    else:
+                        raise
+                res["ok"] = True
+                res["pushed"] = True
+                res["gistVersion"] = self._extract_gist_version(pushed_gist) or self.last_gist_version
+                res["message"] = f"Feltöltve a felhőbe ({self._db_summary(self.db_snapshot)})!"
+
+            elif self.action == "sync":
+                if not self.gist_id:
+                    existing = self._find_existing_gist()
+                    if existing and existing.get("id"):
+                        self.gist_id = str(existing["id"]).strip()
+                        self.last_gist_version = ""
+                    else:
+                        raise RuntimeError("Nincs Gist ID – használd a Csatlakozás / Keresés gombot!")
+                self._sync_against_gist(self.gist_id, res)
         except urllib.error.HTTPError as e:
             res["message"] = f"HTTP {e.code}"
         except Exception as e:
@@ -1457,14 +1561,18 @@ class SzervizcheckApp(QMainWindow):
         self.data_file = data_file
         self.sync_file = get_default_sync_file(data_file)
         self.db: Dict[str, Any] = create_empty_db()
-        self.sync_cfg: Dict[str, Any] = {"token": "", "gistId": "", "lastSyncedAt": 0}
+        self.sync_cfg: Dict[str, Any] = {"token": "", "gistId": "", "lastSyncedAt": 0, "lastGistVersion": "", "localDirty": False}
         self._sync_state: str = "idle"  # idle | ok | busy | err
         self._sync_worker: Optional[CloudSyncWorker] = None
         self._pending_push: bool = False
+        self._last_auto_sync: float = 0.0
         self._api_base: str = "https://api.github.com"
         self._push_timer = QTimer(self)
         self._push_timer.setSingleShot(True)
         self._push_timer.timeout.connect(lambda: self.cloud_push(silent=True))
+        self._auto_sync_timer = QTimer(self)
+        self._auto_sync_timer.setInterval(15000)
+        self._auto_sync_timer.timeout.connect(self._trigger_auto_sync)
         self.ui: Dict[str, Any] = {
             "tab": "home",
             "dbSearch": "",
@@ -1507,6 +1615,7 @@ class SzervizcheckApp(QMainWindow):
         set_windows_app_id_and_dark_bar(self)
         if self.is_sync_configured():
             QTimer.singleShot(450, lambda: self.cloud_sync_now(silent=True))
+        self._auto_sync_timer.start()
 
     def _init_tray(self) -> None:
         try:
@@ -1517,8 +1626,14 @@ class SzervizcheckApp(QMainWindow):
         except Exception:
             self._tray = None
 
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.ActivationChange and self.isActiveWindow():
+            self._trigger_auto_sync()
+
     def closeEvent(self, event) -> None:
         self._push_timer.stop()
+        self._auto_sync_timer.stop()
         if self._sync_worker and self._sync_worker.isRunning():
             self._sync_worker.wait(1500)
         if self._tray:
@@ -2360,8 +2475,8 @@ class SzervizcheckApp(QMainWindow):
         scl.addLayout(sh)
 
         sdesc = QLabel(
-            "Kösd össze az asztali programot és a GitHub Pages webes/mobilos verziót egy privát GitHub Gist segítségével. "
-            "Minden változtatás automatikusan szinkronizálódik, a személyes adataid pedig privátok maradnak."
+            "Kösd össze bármelyik PC-t és a GitHub Pages webes/mobilos verziót egy privát GitHub Gist segítségével. "
+            "Másik gépen elég beilleszteni a párosítási kódot VAGY csak a GitHub tokent — a meglévő felhőt automatikusan megtalálja!"
         )
         sdesc.setWordWrap(True)
         sdesc.setStyleSheet("font-size: 12px; color: #94a3b8;")
@@ -2400,7 +2515,7 @@ class SzervizcheckApp(QMainWindow):
         left_sync.addLayout(pair_acts)
         sync_cols.addLayout(left_sync, 0, 0)
 
-        # Jobb fél: GitHub Token + Gist ID + létrehozás / kézi szinkron
+        # Jobb fél: GitHub Token + Gist ID + csatlakozás / kézi szinkron
         right_sync = QVBoxLayout()
         right_sync.setSpacing(8)
         tg = QGridLayout()
@@ -2408,21 +2523,21 @@ class SzervizcheckApp(QMainWindow):
         tg.setColumnStretch(0, 1)
         tg.setColumnStretch(1, 1)
         tg.addWidget(make_field_label("GitHub Token (gist jog)"), 0, 0)
-        tg.addWidget(make_field_label("Privát Gist ID"), 0, 1)
+        tg.addWidget(make_field_label("Privát Gist ID (opcionális)"), 0, 1)
         self.sync_token_input = QLineEdit()
         self.sync_token_input.setProperty("mono", "true")
         self.sync_token_input.setEchoMode(QLineEdit.Password)
-        self.sync_token_input.setPlaceholderText("ghp_... vagy github_pat_...")
+        self.sync_token_input.setPlaceholderText("ghp_... vagy gho_...")
         self.sync_gist_input = QLineEdit()
         self.sync_gist_input.setProperty("mono", "true")
-        self.sync_gist_input.setPlaceholderText("Automatikus vagy meglévő ID")
+        self.sync_gist_input.setPlaceholderText("Automatikusan megkeresi")
         tg.addWidget(self.sync_token_input, 1, 0)
         tg.addWidget(self.sync_gist_input, 1, 1)
         right_sync.addLayout(tg)
 
         sync_btns = QHBoxLayout()
         sync_btns.setSpacing(8)
-        create_sync_btn = make_button("Új szinkron létrehozása", variant="amber", small=True)
+        create_sync_btn = make_button("Csatlakozás / Keresés", variant="amber", small=True)
         create_sync_btn.clicked.connect(self.create_new_cloud_sync)
         sync_now_btn = make_button("Szinkronizálás most", variant="green", small=True)
         sync_now_btn.clicked.connect(self._on_sync_now_clicked)
@@ -2780,11 +2895,13 @@ class SzervizcheckApp(QMainWindow):
                         "token": str(parsed.get("token") or "").strip(),
                         "gistId": str(parsed.get("gistId") or "").strip(),
                         "lastSyncedAt": int(parsed.get("lastSyncedAt") or 0),
+                        "lastGistVersion": str(parsed.get("lastGistVersion") or "").strip(),
+                        "localDirty": bool(parsed.get("localDirty", False)),
                     }
                     return
         except Exception:
             pass
-        self.sync_cfg = {"token": "", "gistId": "", "lastSyncedAt": 0}
+        self.sync_cfg = {"token": "", "gistId": "", "lastSyncedAt": 0, "lastGistVersion": "", "localDirty": False}
 
     def save_sync_cfg(self) -> None:
         try:
@@ -2821,11 +2938,25 @@ class SzervizcheckApp(QMainWindow):
     def save_db(self, trigger_cloud: bool = True) -> None:
         self.db["updatedAt"] = int(time.time() * 1000)
         self.save_local_only()
-        if trigger_cloud and self.is_sync_configured():
-            self.schedule_cloud_push()
+        if trigger_cloud:
+            self.sync_cfg["localDirty"] = True
+            self.save_sync_cfg()
+            if self.is_sync_configured():
+                self.schedule_cloud_push()
 
     def schedule_cloud_push(self) -> None:
         self._push_timer.start(700)
+
+    def _trigger_auto_sync(self) -> None:
+        if not self.isVisible() or not self.is_sync_configured():
+            return
+        if self._sync_worker is not None and self._sync_worker.isRunning():
+            return
+        now = time.time()
+        if now - self._last_auto_sync < 3.0:
+            return
+        self._last_auto_sync = now
+        self.cloud_sync_now(silent=True)
 
     def update_sync_indicators(self) -> None:
         if not self.is_sync_configured():
@@ -2892,6 +3023,8 @@ class SzervizcheckApp(QMainWindow):
             gist_id=gist_id,
             db_snapshot=self.db,
             silent=silent,
+            last_gist_version=str(self.sync_cfg.get("lastGistVersion") or ""),
+            local_dirty=bool(self.sync_cfg.get("localDirty", False)),
             api_base=self._api_base,
             parent=self,
         )
@@ -2904,22 +3037,26 @@ class SzervizcheckApp(QMainWindow):
         action = res.get("action")
         silent = bool(res.get("silent"))
         if res.get("ok"):
-            if action == "create":
-                self.sync_cfg["token"] = res.get("token") or ""
-                self.sync_cfg["gistId"] = res.get("gistId") or ""
-                if res.get("remoteDb"):
-                    self.db["updatedAt"] = res["remoteDb"].get("updatedAt") or int(time.time() * 1000)
-                    self.save_local_only()
+            if res.get("token"):
+                self.sync_cfg["token"] = res["token"]
+            if res.get("gistId"):
+                self.sync_cfg["gistId"] = res["gistId"]
+            if res.get("gistVersion"):
+                self.sync_cfg["lastGistVersion"] = res["gistVersion"]
+            if action in ("create", "connect") and res.get("pushed") and isinstance(res.get("remoteDb"), dict):
+                self.db["updatedAt"] = res["remoteDb"].get("updatedAt") or int(time.time() * 1000)
+                self.save_local_only()
             if res.get("pulled") and isinstance(res.get("remoteDb"), dict):
                 self.db = normalize_db(res["remoteDb"])
                 self.ui["motEditing"] = False
                 self._oil_km_edited = False
                 self.save_local_only()
+            self.sync_cfg["localDirty"] = False
             self.sync_cfg["lastSyncedAt"] = int(time.time() * 1000)
             self.save_sync_cfg()
             self._sync_state = "ok"
             self.render_all()
-            if not silent and res.get("message"):
+            if (not silent or res.get("pulled")) and res.get("message"):
                 self.show_toast(res["message"])
         else:
             self._sync_state = "err"
@@ -2938,23 +3075,28 @@ class SzervizcheckApp(QMainWindow):
         self._start_sync_worker("push", self.sync_cfg["token"], self.sync_cfg["gistId"], silent=silent)
 
     def cloud_sync_now(self, silent: bool = False) -> None:
-        if not self.is_sync_configured():
+        if not self.sync_cfg.get("token"):
             if not silent:
                 self.switch_tab("settings")
-                self.show_toast("Állítsd be a GitHub szinkront!", "warn")
+                self.show_toast("Állítsd be a GitHub tokent vagy párosítási kódot!", "warn")
+            return
+        if not self.sync_cfg.get("gistId"):
+            self._start_sync_worker("connect", self.sync_cfg["token"], "", silent=silent)
             return
         self._start_sync_worker("sync", self.sync_cfg["token"], self.sync_cfg["gistId"], silent=silent)
 
     def _on_sync_now_clicked(self) -> None:
         tok = self.sync_token_input.text().strip()
         gid = self.sync_gist_input.text().strip()
-        if tok and gid:
-            self.sync_cfg["token"] = tok
-            self.sync_cfg["gistId"] = gid
-            self.save_sync_cfg()
-        if not self.is_sync_configured():
-            self.show_toast("Add meg a Tokent és a Gist ID-t (vagy használd az Új szinkron gombot)!", "warn")
+        if not tok:
+            self.show_toast("Add meg a GitHub tokent (vagy illessz be párosítási kódot)!", "warn")
+            self.sync_token_input.setFocus()
             return
+        if gid != self.sync_cfg.get("gistId", ""):
+            self.sync_cfg["lastGistVersion"] = ""
+        self.sync_cfg["token"] = tok
+        self.sync_cfg["gistId"] = gid
+        self.save_sync_cfg()
         self.cloud_sync_now(silent=False)
 
     def create_new_cloud_sync(self) -> None:
@@ -2963,17 +3105,20 @@ class SzervizcheckApp(QMainWindow):
             self.show_toast("Add meg a GitHub tokent (gist joggal)!", "warn")
             self.sync_token_input.setFocus()
             return
-        self._start_sync_worker("create", tok, "", silent=False)
+        self.sync_cfg["token"] = tok
+        self.sync_cfg["lastGistVersion"] = ""
+        self.save_sync_cfg()
+        self._start_sync_worker("connect", tok, "", silent=False)
 
     def copy_pairing_code(self) -> None:
         code = encode_pairing_code(self.sync_cfg.get("token", ""), self.sync_cfg.get("gistId", ""))
         if not code:
-            self.show_toast("Előbb hozz létre vagy köss össze szinkront!", "warn")
+            self.show_toast("Előbb csatlakozz a GitHub felhőhöz!", "warn")
             return
         cb = QApplication.clipboard()
         if cb is not None:
             cb.setText(code)
-        self.show_toast("Párosítási kód vágólapra másolva! Illeszd be a telefonon.")
+        self.show_toast("Párosítási kód vágólapra másolva! Illeszd be a másik eszközön.")
 
     def apply_pairing_code(self, raw: str, trigger_sync: bool = True) -> bool:
         parsed = decode_pairing_code(raw)
@@ -2982,6 +3127,8 @@ class SzervizcheckApp(QMainWindow):
             return False
         self.sync_cfg["token"] = parsed["token"]
         self.sync_cfg["gistId"] = parsed["gistId"]
+        self.sync_cfg["lastGistVersion"] = ""
+        self.sync_cfg["localDirty"] = False
         self.save_sync_cfg()
         self.sync_pair_input.clear()
         self.render_settings()
@@ -2994,7 +3141,7 @@ class SzervizcheckApp(QMainWindow):
 
     def disconnect_cloud_sync(self) -> None:
         self._push_timer.stop()
-        self.sync_cfg = {"token": "", "gistId": "", "lastSyncedAt": 0}
+        self.sync_cfg = {"token": "", "gistId": "", "lastSyncedAt": 0, "lastGistVersion": "", "localDirty": False}
         self.save_sync_cfg()
         self._sync_state = "idle"
         self.sync_token_input.clear()
