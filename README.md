@@ -28,9 +28,8 @@ pip install -r requirements.txt
 python szervizcheck.py
 ```
 
-### 3. PC és Mobil összekötése (3 egyszerű lépés)
+### 3. PC és Mobil (vagy több PC) összekötése (2 egyszerű lépés)
 1. Nyisd meg a [GitHub Personal Access Tokens (Classic)](https://github.com/settings/tokens/new?scopes=gist&description=Szervizcheck%20Szinkron) oldalt, és generálj egy tokent kizárólag a **`gist`** jogosultsággal.
-2. A PC-s **Szervizcheck** alkalmazásban nyisd meg a **Beállítások → GitHub Felhő Szinkron** kártyát, illeszd be a tokent, majd kattints az **Új szinkron létrehozása** gombra.
-3. Kattints a **Párosítási kód másolása** gombra, majd a mobilos webes verzió **Beállítások** fülén illeszd be a `SZC1:...` kódot és nyomd meg az **Összeköt** gombot!
+2. Bármelyik PC-n vagy telefonon nyisd meg a **Beállítások → GitHub Felhő Szinkron** kártyát, illeszd be a **GitHub tokent** (a Gist ID-t üresen hagyhatod!), majd kattints a **Csatlakozás / Keresés** gombra — vagy illeszd be az 1 lépéses `SZC1:...` párosítási kódot és nyomd meg az **Összeköt** gombot!
 
-Innentől minden új autó, km-frissítés, olajcsere vagy embléma automatikusan szinkronizálódik a két eszköz között.
+Az app automatikusan megtalálja a meglévő privát szinkron-felhőt (nem hoz létre duplikátumokat), a változásokat azonnal feltölti, és **15 másodpercenként + ablakváltáskor automatikusan frissíti** a többi eszközt.
